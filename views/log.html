@@ -1,395 +1,236 @@
 <div x-data="LogIncident()" x-init="init()">
 
-  <!-- Page header -->
+  <!-- Header -->
   <div class="page-header">
-    <button class="back-btn" @click="Router.go('dashboard')" aria-label="Back to dashboard">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M15 18l-6-6 6-6"/>
-      </svg>
+    <button class="back-btn" @click="isEditing && !isNew ? cancelEdit() : Router.go('dashboard')" aria-label="Back">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
     </button>
-    <h1 x-text="isNew ? 'Log Headache' : (isEditing ? 'Edit Incident' : 'View Incident')"></h1>
-    <div style="margin-left:auto;display:flex;gap:var(--space-sm)" x-show="!isNew">
-      <button class="btn btn-secondary btn-sm"
-              @click="Router.go('check-in', {id: incident.id})"
-              x-show="incident?.isActive">
-        + Check-in
-      </button>
+    <div class="page-header__text">
+      <h1 x-text="title"></h1>
+      <p class="page-header__sub" x-show="!isNew && incident" x-text="statusLine"></p>
     </div>
+    <template x-if="incident && !isNew && !isEditing">
+      <button class="btn btn-ghost btn-sm" @click="startEdit()">Edit</button>
+    </template>
   </div>
 
-  <!-- Loading state -->
-  <div class="empty-state" x-show="loading">
-    <div class="spinner" style="margin:0 auto"></div>
-    <p>Loading…</p>
-  </div>
+  <div class="empty-state" x-show="loading"><div class="spinner"></div></div>
 
-  <div x-show="!loading">
+  <template x-if="!loading && incident">
+  <div class="stack">
 
-    <!-- ── Attack Type ──────────────────────────────────────────────────── -->
-    <div class="card" style="margin-bottom:var(--space-md)">
-      <div class="form-group" style="margin-bottom:0">
-        <label class="form-label">Attack Type</label>
-        <div style="display:flex;flex-wrap:wrap;gap:var(--space-sm)">
-          <template x-for="t in allTypes" :key="t.id">
-            <button type="button"
-                    :class="'checkbox-pill' + (incident.type === t.id ? ' selected' : '')"
-                    :aria-pressed="incident.type === t.id"
-                    :disabled="!isEditing"
-                    @click="incident.type = t.id; incident.customTypeName = null">
-              <span x-text="t.label"></span>
-            </button>
-          </template>
-        </div>
-        <!-- Custom type input — edit mode only -->
-        <div class="add-custom-input" style="margin-top:var(--space-sm)" x-show="isEditing">
-          <input type="text" class="form-input" x-model="customTypeInput"
-                 placeholder="Custom type…" maxlength="60" style="flex:1"
-                 @keydown.enter.prevent="addCustomType()">
-          <button type="button" class="btn btn-secondary btn-sm"
-                  @click="addCustomType()" :disabled="!customTypeInput.trim()">Add</button>
-        </div>
+    <!-- Summary (view mode) -->
+    <div class="summary-card" x-show="!isNew && !isEditing">
+      <div class="summary-card__pain" :style="`--c:${painColor}`">
+        <span class="summary-card__num" x-text="incident.peakPainLevel ?? '–'"></span>
+        <span class="summary-card__cap">peak pain</span>
+      </div>
+      <div class="summary-card__facts">
+        <div><span class="k">Started</span><span class="v" x-text="Utils.formatWhen(incident.startTime)"></span></div>
+        <div><span class="k">Ended</span><span class="v" x-text="incident.endTime ? Utils.formatWhen(incident.endTime) : (incident.isActive ? 'Ongoing' : '—')"></span></div>
+        <div><span class="k">Duration</span><span class="v" x-text="incident.isActive ? Utils.elapsed(incident.startTime) + ' so far' : (incident.durationMinutes != null ? Utils.formatDuration(incident.durationMinutes) : '—')"></span></div>
+        <div><span class="k">Check-ins</span><span class="v" x-text="incident.checkIns.length"></span></div>
+      </div>
+      <div class="summary-card__actions" x-show="incident.isActive">
+        <button class="btn btn-primary btn-sm" @click="Router.go('check-in', {id: incident.id})">+ Check-in</button>
+        <button class="btn btn-danger btn-sm" @click="endNow()" :disabled="saving">End attack</button>
       </div>
     </div>
 
-    <!-- ── Time Range ──────────────────────────────────────────────────── -->
-    <div class="card" style="margin-bottom:var(--space-md)">
-      <div class="card__header">
-        <span class="card__title">Time</span>
+    <!-- Attack type -->
+    <section class="card" x-show="isEditing">
+      <h2 class="card__title">Type</h2>
+      <div class="pill-group">
+        <template x-for="t in types" :key="t.id">
+          <button type="button" class="pill" :class="{selected: incident.type === t.id}"
+                  :aria-pressed="incident.type === t.id" @click="setType(t.id)" x-text="t.label"></button>
+        </template>
       </div>
-      <!-- View mode: plain text -->
-      <div x-show="!isEditing" style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-md)">
-        <div>
-          <p class="form-label">Start</p>
-          <p style="font-size:0.9rem;color:var(--text-primary)"
-             x-text="incident ? (Utils.formatDate(incident.startTime) + ' ' + Utils.formatTime(incident.startTime)) : ''"></p>
-        </div>
-        <div>
-          <p class="form-label">End</p>
-          <p style="font-size:0.9rem;color:var(--text-primary)"
-             x-text="incident?.endTime ? (Utils.formatDate(incident.endTime) + ' ' + Utils.formatTime(incident.endTime)) : (incident?.isActive ? 'Ongoing' : '—')"></p>
-        </div>
-      </div>
-      <!-- Edit mode: datetime pickers -->
-      <div x-show="isEditing" class="time-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-md)">
-        <div class="form-group" style="margin:0">
-          <label class="form-label" for="start-time">Start</label>
-          <input type="datetime-local" id="start-time" class="form-input"
-                 :value="toInput(incident.startTime)"
+      <form class="add-inline" @submit.prevent="addCustom('attackTypes')">
+        <input type="text" class="form-input" x-model="customInputs.attackTypes" placeholder="Other type…" maxlength="60">
+        <button class="btn btn-secondary btn-sm" :disabled="!customInputs.attackTypes.trim()">Add</button>
+      </form>
+    </section>
+
+    <!-- Time -->
+    <section class="card" x-show="isEditing">
+      <h2 class="card__title">When</h2>
+      <div class="grid-2">
+        <label class="form-group">
+          <span class="form-label">Started</span>
+          <input type="datetime-local" class="form-input" :value="toInput(incident.startTime)"
                  @change="incident.startTime = new Date($event.target.value).toISOString()">
-        </div>
-        <div class="form-group" style="margin:0">
-          <label class="form-label" for="end-time">End</label>
-          <input type="datetime-local" id="end-time" class="form-input"
-                 :value="incident.endTime ? toInput(incident.endTime) : ''"
+        </label>
+        <label class="form-group">
+          <span class="form-label">Ended</span>
+          <input type="datetime-local" class="form-input" :value="incident.endTime ? toInput(incident.endTime) : ''"
                  @change="incident.endTime = $event.target.value ? new Date($event.target.value).toISOString() : null">
-          <p class="form-hint" x-show="!incident.endTime">Leave blank if still ongoing</p>
-        </div>
+          <span class="form-hint" x-show="!incident.endTime">Leave blank if it's still going</span>
+        </label>
       </div>
-    </div>
+    </section>
 
-    <!-- ── Head Diagram ────────────────────────────────────────────────── -->
-    <div class="card" style="margin-bottom:var(--space-md)">
-      <div>
-        <label class="form-label">Pain Location</label>
-        <p class="form-hint" style="margin-bottom:var(--space-md)" x-show="isEditing">
-          Tap a zone to select it. Use "Add Pin" for precise placement — drag to position, double-tap to remove.
-        </p>
-        <div class="head-diagram">
-          <template x-for="view in views" :key="view.key">
-            <div class="head-diagram__panel">
-              <span class="head-diagram__label" x-text="view.label"></span>
-              <div class="head-diagram__svg-wrapper"
-                   :class="{'view-mode': !isEditing}">
-                <!-- PNG background -->
-                <img :src="view.imgSrc" :alt="view.label + ' view'"
-                     style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none">
-                <!-- SVG zone overlay -->
-                <div x-html="svgContent[view.key]"
-                     style="position:absolute;inset:0;width:100%;height:100%"
-                     @click.capture="onSvgClick($event, view.key)">
-                </div>
-                <!-- Pain pins (draggable) -->
-                <template x-for="(pin, idx) in incident.painLocations[view.key]?.pins" :key="idx">
-                  <div class="pain-pin-handle"
-                       :style="`left:${pin.x * 100}%;top:${pin.y * 100}%`"
-                       :class="{'draggable': isEditing}"
-                       @pointerdown="pinPointerDown($event, view.key, idx)"
-                       @pointermove="pinPointerMove($event)"
-                       @pointerup="pinPointerUp($event)"
-                       @pointercancel="pinPointerUp($event)">
-                    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-                      <circle cx="9" cy="9" r="7" fill="var(--danger)" stroke="rgba(255,255,255,0.7)" stroke-width="1.5"/>
-                    </svg>
-                  </div>
-                </template>
-              </div>
-              <!-- Add Pin button -->
-              <button type="button" class="btn btn-ghost btn-sm" x-show="isEditing"
-                      style="margin-top:4px;font-size:0.72rem"
-                      @click="addPin(view.key)">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                Add Pin
-              </button>
-              <!-- Selected region chips -->
-              <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px"
-                   x-show="incident.painLocations[view.key]?.regions?.length">
-                <template x-for="rid in incident.painLocations[view.key]?.regions ?? []" :key="rid">
-                  <span style="background:var(--accent-dim);color:var(--accent);font-size:0.7rem;padding:2px 8px;border-radius:var(--radius-full);display:inline-flex;align-items:center;gap:4px">
-                    <span x-text="regionLabel(rid)"></span>
-                    <button type="button" x-show="isEditing"
-                            style="background:none;border:none;color:inherit;cursor:pointer;padding:0;line-height:1"
-                            @click="toggleRegion(view.key, rid)">&times;</button>
-                  </span>
-                </template>
-              </div>
-            </div>
-          </template>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── Premonitory Symptoms ───────────────────────────────────────── -->
-    <div class="card" style="margin-bottom:var(--space-md)">
-      <div class="card__header"><span class="card__title">Warning Signs (Before Attack)</span></div>
-      <div class="checkbox-group">
-        <template x-for="item in CONFIG.premonitorySymptoms" :key="item.id">
-          <button type="button"
-                  :class="'checkbox-pill' + (incident.premonitorySymptoms.includes(item.id) ? ' selected' : '')"
-                  :aria-pressed="incident.premonitorySymptoms.includes(item.id)"
-                  :disabled="!isEditing"
-                  @click="toggle(incident.premonitorySymptoms, item.id)">
-            <span x-text="item.label"></span>
-          </button>
-        </template>
-        <template x-for="item in customProdromeItems" :key="item.id">
-          <button type="button"
-                  :class="'checkbox-pill' + (incident.premonitorySymptoms.includes(item.id) ? ' selected' : '')"
-                  :aria-pressed="incident.premonitorySymptoms.includes(item.id)"
-                  :disabled="!isEditing"
-                  @click="toggle(incident.premonitorySymptoms, item.id)">
-            <span x-text="item.label"></span>
-          </button>
-        </template>
-      </div>
-      <div class="add-custom-input" x-show="isEditing">
-        <input type="text" class="form-input" x-model="newProdrome"
-               placeholder="Add custom warning sign…" maxlength="60" style="flex:1"
-               @keydown.enter.prevent="addCustom('premonitorySymptoms', 'newProdrome', customProdromeItems)">
-        <button type="button" class="btn btn-secondary btn-sm"
-                @click="addCustom('premonitorySymptoms', 'newProdrome', customProdromeItems)"
-                :disabled="!newProdrome.trim()">Add</button>
-      </div>
-    </div>
-
-    <!-- ── Symptoms ───────────────────────────────────────────────────── -->
-    <div class="card" style="margin-bottom:var(--space-md)">
-      <div class="card__header"><span class="card__title">Symptoms</span></div>
-      <div class="checkbox-group">
-        <template x-for="item in CONFIG.symptoms" :key="item.id">
-          <button type="button"
-                  :class="'checkbox-pill' + (incident.symptoms.includes(item.id) ? ' selected' : '')"
-                  :aria-pressed="incident.symptoms.includes(item.id)"
-                  :disabled="!isEditing"
-                  @click="toggle(incident.symptoms, item.id)">
-            <span x-text="item.label"></span>
-          </button>
-        </template>
-        <template x-for="item in customSymptomItems" :key="item.id">
-          <button type="button"
-                  :class="'checkbox-pill' + (incident.symptoms.includes(item.id) ? ' selected' : '')"
-                  :aria-pressed="incident.symptoms.includes(item.id)"
-                  :disabled="!isEditing"
-                  @click="toggle(incident.symptoms, item.id)">
-            <span x-text="item.label"></span>
-          </button>
-        </template>
-      </div>
-      <div class="add-custom-input" x-show="isEditing">
-        <input type="text" class="form-input" x-model="newSymptom"
-               placeholder="Add custom symptom…" maxlength="60" style="flex:1"
-               @keydown.enter.prevent="addCustom('symptoms', 'newSymptom', customSymptomItems)">
-        <button type="button" class="btn btn-secondary btn-sm"
-                @click="addCustom('symptoms', 'newSymptom', customSymptomItems)"
-                :disabled="!newSymptom.trim()">Add</button>
-      </div>
-    </div>
-
-    <!-- ── Triggers ───────────────────────────────────────────────────── -->
-    <div class="card" style="margin-bottom:var(--space-md)">
-      <div class="card__header"><span class="card__title">Potential Triggers</span></div>
-      <div class="checkbox-group">
-        <template x-for="item in CONFIG.triggers" :key="item.id">
-          <button type="button"
-                  :class="'checkbox-pill' + (incident.triggers.includes(item.id) ? ' selected' : '')"
-                  :aria-pressed="incident.triggers.includes(item.id)"
-                  :disabled="!isEditing"
-                  @click="toggle(incident.triggers, item.id)">
-            <span x-text="item.label"></span>
-          </button>
-        </template>
-        <template x-for="item in customTriggerItems" :key="item.id">
-          <button type="button"
-                  :class="'checkbox-pill' + (incident.triggers.includes(item.id) ? ' selected' : '')"
-                  :aria-pressed="incident.triggers.includes(item.id)"
-                  :disabled="!isEditing"
-                  @click="toggle(incident.triggers, item.id)">
-            <span x-text="item.label"></span>
-          </button>
-        </template>
-      </div>
-      <div class="add-custom-input" x-show="isEditing">
-        <input type="text" class="form-input" x-model="newTrigger"
-               placeholder="Add custom trigger…" maxlength="60" style="flex:1"
-               @keydown.enter.prevent="addCustom('triggers', 'newTrigger', customTriggerItems)">
-        <button type="button" class="btn btn-secondary btn-sm"
-                @click="addCustom('triggers', 'newTrigger', customTriggerItems)"
-                :disabled="!newTrigger.trim()">Add</button>
-      </div>
-    </div>
-
-    <!-- ── Affected Activities ────────────────────────────────────────── -->
-    <div class="card" style="margin-bottom:var(--space-md)">
-      <div class="card__header"><span class="card__title">Affected Activities</span></div>
-      <div class="checkbox-group">
-        <template x-for="item in allAffectedActivities" :key="item.id">
-          <button type="button"
-                  :class="'checkbox-pill' + (incident.affectedActivities.includes(item.id) ? ' selected' : '')"
-                  :aria-pressed="incident.affectedActivities.includes(item.id)"
-                  :disabled="!isEditing"
-                  @click="toggle(incident.affectedActivities, item.id)">
-            <span x-text="item.label"></span>
-          </button>
-        </template>
-      </div>
-      <div class="add-custom-input" x-show="isEditing">
-        <input type="text" class="form-input" x-model="newAffectedActivity"
-               placeholder="Add custom activity…" maxlength="60" style="flex:1"
-               @keydown.enter.prevent="addCustomActivity()">
-        <button type="button" class="btn btn-secondary btn-sm"
-                @click="addCustomActivity()" :disabled="!newAffectedActivity.trim()">Add</button>
-      </div>
-    </div>
-
-    <!-- ── Notes ─────────────────────────────────────────────────────── -->
-    <div class="card" style="margin-bottom:var(--space-md)">
-      <div class="card__header"><span class="card__title">Notes</span></div>
-      <textarea class="form-textarea"
-                x-model="incident.notes"
-                :disabled="!isEditing"
-                :placeholder="isEditing ? 'Describe how this headache felt, what made it better or worse…' : ''"
-                rows="4"
-                @input="isEditing && autoSave()">
-      </textarea>
-      <p x-show="!isEditing && !incident.notes" class="form-hint" style="color:var(--text-muted)">No notes recorded.</p>
-    </div>
-
-    <!-- ── Location ──────────────────────────────────────────────────── -->
-    <div class="card" style="margin-bottom:var(--space-md)">
-      <div class="card__header"><span class="card__title">Location (optional)</span></div>
-      <div style="display:flex;align-items:center;gap:var(--space-md);flex-wrap:wrap">
-        <button type="button" class="btn btn-secondary btn-sm" x-show="isEditing"
-                @click="captureLocation()"
-                :disabled="locationLoading">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
-          </svg>
-          <span x-text="locationLoading ? 'Getting location…' : 'Capture Location'"></span>
-        </button>
-        <span class="form-hint" x-show="incident.location?.lat"
-              x-text="`${incident.location.lat?.toFixed(4)}, ${incident.location.lon?.toFixed(4)}`">
-        </span>
-        <span class="form-hint" x-show="!isEditing && !incident.location?.lat">No location recorded.</span>
-        <button type="button" class="btn btn-ghost btn-sm"
-                x-show="isEditing && incident.location?.lat"
-                @click="incident.location = {lat:null,lon:null,accuracy:null}">
-          Clear
-        </button>
-      </div>
-      <p class="form-hint" style="margin-top:var(--space-xs)" x-show="isEditing">
-        Stored in your Drive only — not shared with anyone.
-      </p>
-    </div>
-
-    <!-- ── Check-ins ──────────────────────────────────────────────────── -->
-    <div class="card" style="margin-bottom:var(--space-md)" x-show="incident.checkIns?.length">
+    <!-- Pain map -->
+    <section class="card">
       <div class="card__header">
-        <span class="card__title">Check-in Timeline</span>
-        <button class="btn btn-secondary btn-sm"
-                @click="Router.go('check-in', {id: incident.id})">
-          + Add Check-in
-        </button>
+        <h2 class="card__title">Where it hurts</h2>
+        <span class="muted small" x-show="zoneIds(incident.painLocations).length" x-text="zoneIds(incident.painLocations).length + ' zones'"></span>
       </div>
-      <div style="display:flex;flex-direction:column;gap:var(--space-md)">
-        <template x-for="(ci, idx) in incident.checkIns" :key="ci.id">
-          <div style="padding-bottom:var(--space-md);border-bottom:1px solid var(--border)"
-               :style="idx === incident.checkIns.length - 1 ? 'border-bottom:none;padding-bottom:0' : ''">
-            <div style="min-width:0">
-              <div style="display:flex;align-items:center;gap:var(--space-sm);margin-bottom:4px;flex-wrap:wrap">
-                <span style="font-size:0.82rem;color:var(--text-muted)" x-text="Utils.formatDate(ci.timestamp) + ' ' + Utils.formatTime(ci.timestamp)"></span>
-                <span class="type-badge"
-                      x-show="ci.painLevel"
-                      :style="`background:rgba(var(--pain-${ci.painLevel}-rgb,124,106,255),.12);color:var(--pain-${ci.painLevel});border-color:var(--pain-${ci.painLevel})`"
-                      x-text="`Pain: ${ci.painLevel}`">
-                </span>
-              </div>
-              <div x-show="ci.treatments?.length" style="margin-bottom:4px">
-                <template x-for="t in ci.treatments" :key="t.id">
-                  <span style="font-size:0.8rem;color:var(--text-secondary);margin-right:var(--space-sm)">
-                    <span x-text="t.name"></span>
-                    <span x-show="t.effectiveness"
-                          :style="effectivenessColor(t.effectiveness)"
-                          x-text="' · ' + effectivenessLabel(t.effectiveness)">
-                    </span>
-                  </span>
-                </template>
-              </div>
-              <p style="font-size:0.85rem;color:var(--text-secondary)" x-show="ci.note" x-text="ci.note"></p>
+      <p class="form-hint" x-show="isEditing" style="margin-bottom:var(--space-md)">
+        Tap zones to mark them. Pins mark an exact spot — drag to move, double-tap to remove.
+      </p>
+
+      <div class="segmented segmented--map">
+        <template x-for="v in Zones.VIEWS" :key="v">
+          <button type="button" :class="{active: mapView === v}" @click="mapView = v">
+            <span x-text="v === 'front' ? 'Front' : 'Back'"></span>
+            <span class="count" x-show="countIn(incident.painLocations, v)" x-text="countIn(incident.painLocations, v)"></span>
+          </button>
+        </template>
+      </div>
+
+      <div class="pain-map">
+        <template x-for="v in Zones.VIEWS" :key="v">
+          <div class="pain-map__panel" :class="{'is-active': mapView === v}">
+            <span class="pain-map__label" x-text="v === 'front' ? 'Front' : 'Back'"></span>
+            <div class="pain-map__canvas" :class="{editing: isEditing}"
+                 @click="onMapClick($event, incident.painLocations, isEditing)"
+                 @keydown="onMapClick($event, incident.painLocations, isEditing)">
+              <div class="pain-map__svg" x-html="mapSvg(v, incident.painLocations, {interactive: isEditing, painLevel: incident.peakPainLevel})"></div>
+              <template x-for="(pin, idx) in incident.painLocations[v]?.pins ?? []" :key="v + idx">
+                <div class="pain-pin" :class="{draggable: isEditing}"
+                     :style="`left:${pin.x * 100}%;top:${pin.y * 100}%`"
+                     @pointerdown="pinDown($event, incident.painLocations, v, idx, isEditing)"
+                     @pointermove="pinMove($event)" @pointerup="pinUp()" @pointercancel="pinUp()"></div>
+              </template>
             </div>
+            <button type="button" class="btn btn-ghost btn-xs" x-show="isEditing" @click="addPin(incident.painLocations, v)">+ Pin</button>
           </div>
         </template>
       </div>
+
+      <div class="chip-row" x-show="zoneIds(incident.painLocations).length">
+        <template x-for="id in zoneIds(incident.painLocations)" :key="id">
+          <span class="chip">
+            <span x-text="zoneLabel(id)"></span>
+            <button type="button" x-show="isEditing" @click="toggleZone(incident.painLocations, id)" aria-label="Remove">×</button>
+          </span>
+        </template>
+      </div>
+      <p class="muted small" x-show="!isEditing && !zoneIds(incident.painLocations).length">No pain locations recorded.</p>
+
+      <!-- How the pain moved -->
+      <div class="zone-timeline" x-show="!isEditing && zoneTimeline.length > 1">
+        <h3 class="subhead">How it moved</h3>
+        <div class="zone-timeline__track">
+          <template x-for="ci in zoneTimeline" :key="ci.id">
+            <div class="zone-timeline__step">
+              <div class="zone-timeline__heads">
+                <div x-html="mapSvg('front', ci.painLocations, {compact: true, painLevel: ci.painLevel})"></div>
+                <div x-html="mapSvg('back', ci.painLocations, {compact: true, painLevel: ci.painLevel})"></div>
+              </div>
+              <div class="zone-timeline__meta">
+                <span x-text="Utils.formatTime(ci.timestamp)"></span>
+                <span class="pain-dot" x-show="ci.painLevel" :style="`--c:var(--pain-${ci.painLevel})`" x-text="ci.painLevel"></span>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- Check-ins -->
+    <section class="card" x-show="!isNew && (incident.checkIns.length || incident.isActive)">
+      <div class="card__header">
+        <h2 class="card__title">Timeline</h2>
+        <button class="btn btn-secondary btn-sm" @click="Router.go('check-in', {id: incident.id})">+ Check-in</button>
+      </div>
+      <p class="muted small" x-show="!incident.checkIns.length">No check-ins yet. Add one to track pain, location and treatments over time.</p>
+      <ol class="timeline">
+        <template x-for="(ci, idx) in incident.checkIns" :key="ci.id">
+          <li class="timeline__item">
+            <span class="timeline__dot" :style="ci.painLevel ? `--c:var(--pain-${ci.painLevel})` : ''" x-text="ci.painLevel ?? '·'"></span>
+            <div class="timeline__body">
+              <div class="timeline__head">
+                <span class="timeline__time" x-text="Utils.formatWhen(ci.timestamp)"></span>
+                <span class="tag" x-show="ci.source?.startsWith('voice')">🎙 quick log</span>
+                <button class="icon-btn" x-show="isEditing" @click="removeCheckIn(idx)" aria-label="Delete check-in">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+              <p class="timeline__line" x-show="zoneIds(ci.painLocations).length"><span class="k">Where</span> <span x-text="zoneSummary(ci.painLocations)"></span></p>
+              <p class="timeline__line" x-show="ci.treatments?.length"><span class="k">Treated</span> <span x-text="treatmentLine(ci)"></span></p>
+              <p class="timeline__line" x-show="ci.symptoms?.length"><span class="k">Symptoms</span> <span x-text="symptomLine(ci)"></span></p>
+              <p class="timeline__note" x-show="ci.note" x-text="ci.note"></p>
+            </div>
+          </li>
+        </template>
+      </ol>
+    </section>
+
+    <!-- Symptoms / warning signs / triggers / activities -->
+    <template x-for="s in sections" :key="s.kind">
+      <section class="card" x-show="isEditing || incident[s.field].length">
+        <h2 class="card__title" x-text="s.title"></h2>
+        <div class="pill-group">
+          <template x-for="item in items(s.kind, s.field)" :key="item.id">
+            <button type="button" class="pill" :class="{selected: incident[s.field].includes(item.id), readonly: !isEditing}"
+                    :aria-pressed="incident[s.field].includes(item.id)"
+                    @click="toggle(incident[s.field], item.id)" x-text="item.label"></button>
+          </template>
+        </div>
+        <form class="add-inline" x-show="isEditing" @submit.prevent="addCustom(s.kind, s.field)">
+          <input type="text" class="form-input" x-model="customInputs[s.kind]" :placeholder="s.placeholder" maxlength="60">
+          <button class="btn btn-secondary btn-sm" :disabled="!customInputs[s.kind].trim()">Add</button>
+        </form>
+      </section>
+    </template>
+
+    <!-- Notes -->
+    <section class="card" x-show="isEditing || incident.notes">
+      <h2 class="card__title">Notes</h2>
+      <textarea class="form-textarea" x-show="isEditing" x-model="incident.notes" rows="4"
+                placeholder="How did it feel? What made it better or worse?" @input="autoSave()"></textarea>
+      <p class="prose" x-show="!isEditing" x-text="incident.notes"></p>
+    </section>
+
+    <!-- Location -->
+    <section class="card" x-show="isEditing || incident.location?.lat">
+      <h2 class="card__title">Location</h2>
+      <div class="row wrap">
+        <button type="button" class="btn btn-secondary btn-sm" x-show="isEditing" @click="captureLocation()" :disabled="locationLoading">
+          <span x-text="locationLoading ? 'Locating…' : (incident.location?.lat ? 'Update location' : 'Capture location')"></span>
+        </button>
+        <span class="muted small" x-show="incident.location?.lat" x-text="`${incident.location.lat?.toFixed(3)}, ${incident.location.lon?.toFixed(3)}`"></span>
+        <button type="button" class="btn btn-ghost btn-sm" x-show="isEditing && incident.location?.lat"
+                @click="incident.location = {lat:null,lon:null,accuracy:null}">Clear</button>
+      </div>
+      <p class="form-hint" x-show="isEditing">Optional. Stored only in your Drive.</p>
+    </section>
+
+    <!-- Actions -->
+    <div class="action-bar">
+      <template x-if="isNew">
+        <div class="row">
+          <button class="btn btn-primary grow" @click="startAttack()" :disabled="saving" x-show="!incident.endTime">
+            <span x-text="saving ? 'Saving…' : 'Start attack'"></span>
+          </button>
+          <button class="btn grow" :class="incident.endTime ? 'btn-primary' : 'btn-secondary'" @click="savePast()" :disabled="saving">
+            Save as past attack
+          </button>
+        </div>
+      </template>
+      <template x-if="!isNew && isEditing">
+        <div class="row">
+          <button class="btn btn-primary grow" @click="saveChanges()" :disabled="saving" x-text="saving ? 'Saving…' : 'Save changes'"></button>
+          <button class="btn btn-secondary" @click="cancelEdit()" :disabled="saving">Cancel</button>
+        </div>
+      </template>
+      <template x-if="!isNew && isEditing">
+        <button class="btn btn-link-danger" @click="confirmDelete()" :disabled="saving">Delete this attack</button>
+      </template>
     </div>
 
-    <!-- ── Action buttons ─────────────────────────────────────────────── -->
-    <div style="display:flex;flex-direction:column;gap:var(--space-sm);margin-bottom:var(--space-lg)">
-
-      <!-- New incident: Start Attack / Save as Past -->
-      <div x-show="isNew" style="display:flex;gap:var(--space-sm);flex-wrap:wrap">
-        <button class="btn btn-primary" style="flex:1" @click="startAttack()" :disabled="saving">
-          <span x-show="!saving">Start Attack (ongoing)</span>
-          <span x-show="saving">Saving…</span>
-        </button>
-        <button class="btn btn-secondary" style="flex:1" @click="saveAndClose()" :disabled="saving">
-          Save as Past Incident
-        </button>
-      </div>
-
-      <!-- Existing incident — VIEW mode -->
-      <div x-show="!isNew && !isEditing" style="display:flex;gap:var(--space-sm);flex-wrap:wrap">
-        <button class="btn btn-primary" style="flex:1" @click="startEdit()">Edit Incident</button>
-        <button class="btn btn-secondary btn-sm"
-                @click="Router.go('check-in', {id: incident.id})">
-          + Check-in
-        </button>
-        <button class="btn btn-danger btn-sm" @click="confirmDelete()">Delete</button>
-      </div>
-
-      <!-- Existing incident — EDIT mode -->
-      <div x-show="!isNew && isEditing" style="display:flex;gap:var(--space-sm);flex-wrap:wrap">
-        <button class="btn btn-primary" style="flex:1" @click="saveIncident()" :disabled="saving">
-          <span x-show="!saving">Save Changes</span>
-          <span x-show="saving">Saving…</span>
-        </button>
-        <button class="btn btn-secondary" @click="cancelEdit()" :disabled="saving">Cancel</button>
-        <button class="btn btn-danger btn-sm" @click="confirmDelete()" :disabled="saving">Delete</button>
-      </div>
-
-    </div>
-
-  </div><!-- /!loading -->
+  </div>
+  </template>
 </div>
-
-<script>
-// NOTE: This script block is not executed when loaded via x-html.
-// The active LogIncident() component is defined in js/view-components.js
-</script>

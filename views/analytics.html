@@ -1,263 +1,125 @@
 <div x-data="Analytics()" x-init="init()">
 
   <div class="page-header">
-    <h1>Analytics</h1>
+    <div class="page-header__text"><h1>Insights</h1></div>
+    <select class="form-select form-select--sm" x-model="range" aria-label="Time range" x-show="!loading">
+      <option value="all">All time</option>
+      <option value="365">Past year</option>
+      <option value="90">Past 90 days</option>
+      <option value="30">Past 30 days</option>
+    </select>
   </div>
 
-  <!-- Loading -->
   <div class="empty-state" x-show="loading">
-    <div class="spinner" style="margin:0 auto"></div>
-    <p>Loading full history…</p>
+    <div class="spinner"></div>
+    <p>Loading your history… <span x-text="progress"></span></p>
   </div>
 
-  <div x-show="!loading">
-
-    <!-- Tab bar -->
-    <div class="tab-bar h-scroll">
-      <button :class="{active: tab==='incident'}"   @click="tab='incident'">Single Incident</button>
-      <button :class="{active: tab==='calendar'}"   @click="tab='calendar'">Calendar</button>
-      <button :class="{active: tab==='triggers'}"   @click="tab='triggers'">Triggers</button>
-      <button :class="{active: tab==='treatments'}" @click="tab='treatments'">Treatments</button>
-      <button :class="{active: tab==='trends'}"     @click="tab='trends'">Trends</button>
+  <div x-show="!loading" class="stack">
+    <div class="tab-bar" role="tablist">
+      <template x-for="t in [['map','Pain map'],['calendar','Calendar'],['trends','Trends'],['triggers','Triggers'],['treatments','Treatments'],['incident','One attack']]" :key="t[0]">
+        <button role="tab" :aria-selected="tab===t[0]" :class="{active: tab===t[0]}" @click="tab=t[0]" x-text="t[1]"></button>
+      </template>
     </div>
 
-    <!-- ── Single incident pain-over-time ──────────────────────────────── -->
-    <div x-show="tab==='incident'">
-      <div class="chart-wrapper">
-        <div class="chart-title">Pain Level Over Time</div>
+    <!-- Pain map heatmap -->
+    <section class="card" x-show="tab==='map'">
+      <h2 class="card__title">Where your attacks hurt</h2>
+      <p class="form-hint" style="margin-bottom:var(--space-md)">Numbers show how many attacks included each zone.</p>
+      <template x-if="sideSplit.mapped">
+        <div>
+          <div class="heat-map">
+            <div><span class="pain-map__label">Front</span><div class="heat-map__svg" x-html="heatSvg('front')"></div></div>
+            <div><span class="pain-map__label">Back</span><div class="heat-map__svg" x-html="heatSvg('back')"></div></div>
+          </div>
+          <div class="heat-legend"><span>fewer</span><i></i><span>more</span></div>
 
-        <!-- Incident selector -->
-        <div class="form-group" style="margin-bottom:var(--space-md)">
-          <label class="form-label">Select incident</label>
-          <select class="form-select" x-model="selectedIncidentId" @change="drawPainOverTime()">
-            <option value="">— Choose an incident —</option>
-            <template x-for="entry in manifest.incidents" :key="entry.id">
-              <option :value="entry.id"
-                      x-text="Utils.formatDate(entry.startTime) + ' · Pain ' + (entry.peakPainLevel ?? '?') + ' · ' + Utils.formatDuration(entry.durationMinutes)">
-              </option>
-            </template>
-          </select>
-        </div>
-
-        <!-- Empty state -->
-        <div class="empty-state" x-show="!selectedIncidentId">
-          <p>Select an incident above to see its pain timeline.</p>
-        </div>
-
-        <!-- Chart -->
-        <div class="chart-canvas-container" x-show="selectedIncidentId">
-          <canvas id="chart-pain-time" height="200"></canvas>
-        </div>
-
-        <!-- No check-ins message -->
-        <div class="empty-state" x-show="selectedIncidentId && noCheckIns">
-          <p>This incident has no check-ins logged yet.</p>
-          <button class="btn btn-secondary btn-sm"
-                  style="margin-top:var(--space-md)"
-                  @click="Router.go('check-in', {id: selectedIncidentId})">
-            + Add Check-in
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── Calendar heatmap ────────────────────────────────────────────── -->
-    <div x-show="tab==='calendar'">
-      <div class="chart-wrapper">
-        <div class="chart-title">Headache Days</div>
-        <div class="cal-heatmap" x-html="calendarSVG"></div>
-        <div style="display:flex;align-items:center;gap:var(--space-md);margin-top:var(--space-md);font-size:0.78rem;color:var(--text-muted)">
-          <span style="display:flex;align-items:center;gap:var(--space-xs)">
-            <svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--bg-elevated)"/></svg>
-            No headache
-          </span>
-          <span style="display:flex;align-items:center;gap:var(--space-xs)">
-            <svg width="12" height="12"><rect width="12" height="12" rx="2" fill="#7c6aff"/></svg>
-            Headache day
-          </span>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── Triggers ────────────────────────────────────────────────────── -->
-    <div x-show="tab==='triggers'">
-      <div class="chart-wrapper">
-        <div class="chart-title">Most Common Triggers</div>
-        <div class="chart-canvas-container" x-show="allIncidents?.length">
-          <canvas id="chart-triggers" height="280"></canvas>
-        </div>
-        <div class="empty-state" x-show="!triggerDataAvailable">
-          <p>Not enough trigger data yet. Log more incidents with triggers selected.</p>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── Treatment effectiveness ─────────────────────────────────────── -->
-    <div x-show="tab==='treatments'">
-      <div class="chart-wrapper">
-        <div class="chart-title">Treatment Effectiveness</div>
-        <div x-show="treatmentStats.length" class="treatment-bar-list">
-          <template x-for="item in treatmentStats" :key="item.name">
-            <div class="treatment-bar-item">
-              <span class="treatment-bar-item__name" x-text="item.name"></span>
-              <div class="treatment-bar-item__bar">
-                <div class="treatment-bar-item__fill"
-                     :style="`width:${item.helpfulPct}%;background:${item.helpfulPct >= 50 ? 'var(--success)' : item.helpfulPct >= 25 ? 'var(--warning)' : 'var(--danger)'}`">
-                </div>
-              </div>
-              <span class="treatment-bar-item__pct" x-text="item.helpfulPct + '%'"></span>
-              <span style="font-size:0.75rem;color:var(--text-muted);min-width:60px" x-text="`${item.total} use${item.total!==1?'s':''}`"></span>
+          <div class="side-split">
+            <div class="side-split__bar">
+              <span class="l" :style="`flex:${sideSplit.left}`" x-show="sideSplit.left"></span>
+              <span class="b" :style="`flex:${sideSplit.both}`" x-show="sideSplit.both"></span>
+              <span class="r" :style="`flex:${sideSplit.right}`" x-show="sideSplit.right"></span>
             </div>
-          </template>
-        </div>
-        <div class="empty-state" x-show="!treatmentStats.length">
-          <p>No treatment effectiveness data yet. Rate treatments when logging check-ins.</p>
-        </div>
-        <p class="form-hint" x-show="treatmentStats.length" style="margin-top:var(--space-md)">
-          % helpful = treatments rated "helped" or "somewhat helped" out of all rated uses.
-        </p>
-      </div>
-    </div>
+            <div class="side-split__legend">
+              <span><i class="l"></i>Left only <strong x-text="sideSplit.left"></strong></span>
+              <span><i class="b"></i>Both sides <strong x-text="sideSplit.both"></strong></span>
+              <span><i class="r"></i>Right only <strong x-text="sideSplit.right"></strong></span>
+            </div>
+          </div>
 
-    <!-- ── Trends ──────────────────────────────────────────────────────── -->
-    <div x-show="tab==='trends'">
-      <div class="chart-wrapper">
-        <div class="chart-title">Pain & Duration Over Time</div>
-        <div class="chart-canvas-container" x-show="allIncidents?.length > 1">
-          <canvas id="chart-trends" height="220"></canvas>
+          <ol class="rank-list">
+            <template x-for="z in zoneRanking.slice(0, 10)" :key="z.id">
+              <li>
+                <span class="rank-list__name" x-text="z.label"></span>
+                <span class="rank-list__bar"><span :style="`width:${z.pct}%`"></span></span>
+                <span class="rank-list__val" x-text="z.pct + '%'"></span>
+              </li>
+            </template>
+          </ol>
+          <p class="form-hint" x-text="`${sideSplit.mapped} of ${incidents.length} attacks have pain locations recorded.`"></p>
         </div>
-        <div class="empty-state" x-show="!allIncidents || allIncidents.length < 2">
-          <p>Need at least 2 incidents to show trends.</p>
-        </div>
-      </div>
-    </div>
+      </template>
+      <div class="empty-state" x-show="!sideSplit.mapped"><p>No pain locations recorded in this period.</p></div>
+    </section>
 
-  </div><!-- /!loading -->
+    <!-- Calendar -->
+    <section class="card" x-show="tab==='calendar'">
+      <div class="card__header">
+        <h2 class="card__title">Headache days</h2>
+        <span class="muted small" x-text="calendarDays + ' in the past year'"></span>
+      </div>
+      <div class="cal-heatmap" x-html="calendarSVG"></div>
+      <div class="pain-legend">
+        <span>No headache</span><i style="background:var(--bg-elevated)"></i>
+        <span style="margin-left:var(--space-md)">Peak pain</span>
+        <template x-for="n in [2,4,6,8,10]" :key="n"><i :style="`background:var(--pain-${n})`"></i></template>
+      </div>
+    </section>
+
+    <!-- Trends -->
+    <section class="card" x-show="tab==='trends'">
+      <h2 class="card__title">Pain &amp; duration over time</h2>
+      <div class="chart-box" x-show="incidents.length > 1"><canvas id="chart-trends"></canvas></div>
+      <div class="empty-state" x-show="incidents.length < 2"><p>Need at least two attacks in this period.</p></div>
+    </section>
+
+    <!-- Triggers -->
+    <section class="card" x-show="tab==='triggers'">
+      <h2 class="card__title">Most common triggers</h2>
+      <div class="chart-box chart-box--tall" x-show="triggerDataAvailable"><canvas id="chart-triggers"></canvas></div>
+      <div class="empty-state" x-show="!triggerDataAvailable"><p>No triggers recorded in this period.</p></div>
+    </section>
+
+    <!-- Treatments -->
+    <section class="card" x-show="tab==='treatments'">
+      <h2 class="card__title">What helps</h2>
+      <ol class="rank-list rank-list--treat" x-show="treatmentStats.length">
+        <template x-for="t in treatmentStats" :key="t.name">
+          <li>
+            <span class="rank-list__name"><span x-text="t.name"></span> <span class="muted small" x-text="`· ${t.total} rated`"></span></span>
+            <span class="rank-list__bar"><span :style="`width:${t.helpfulPct}%;background:${t.helpfulPct >= 60 ? 'var(--success)' : t.helpfulPct >= 30 ? 'var(--warning)' : 'var(--danger)'}`"></span></span>
+            <span class="rank-list__val" x-text="t.helpfulPct + '%'"></span>
+          </li>
+        </template>
+      </ol>
+      <p class="form-hint" x-show="treatmentStats.length">Score: "helped" counts fully, "a little" counts half. "Too soon / unsure" ratings are excluded.</p>
+      <div class="empty-state" x-show="!treatmentStats.length"><p>Rate treatments in your check-ins to see what works.</p></div>
+    </section>
+
+    <!-- One attack -->
+    <section class="card" x-show="tab==='incident'">
+      <h2 class="card__title">Pain during one attack</h2>
+      <select class="form-select" x-model="selectedIncidentId" @change="drawPainOverTime()">
+        <option value="">Choose an attack…</option>
+        <template x-for="entry in manifest.incidents" :key="entry.id">
+          <option :value="entry.id" x-text="incidentOption(entry)"></option>
+        </template>
+      </select>
+      <div class="chart-box" x-show="selectedIncidentId && !noCheckIns" style="margin-top:var(--space-md)"><canvas id="chart-pain-time"></canvas></div>
+      <div class="empty-state" x-show="selectedIncidentId && noCheckIns">
+        <p>This attack has no check-ins with pain levels.</p>
+        <button class="btn btn-secondary btn-sm" @click="Router.go('log', {id: selectedIncidentId})">Open attack</button>
+      </div>
+    </section>
+  </div>
 </div>
-
-<script>
-function Analytics() {
-  return {
-    tab: 'incident',
-    loading: false,
-    allIncidents: null,
-    selectedIncidentId: '',
-    noCheckIns: false,
-    calendarSVG: '',
-    triggerDataAvailable: false,
-    treatmentStats: [],
-    _charts: {},
-
-    get manifest() { return Alpine.store('data').manifest ?? { incidents: [] }; },
-
-    async init() {
-      // Listen for tab changes to draw charts lazily
-      this.$watch('tab', t => this.onTabChange(t));
-
-      // Load all incidents for analytics
-      this.loading = true;
-      this.allIncidents = await App.loadAllForAnalytics();
-      this.loading = false;
-
-      // Default to calendar
-      this.tab = 'calendar';
-      this.onTabChange('calendar');
-    },
-
-    async onTabChange(tab) {
-      await this.$nextTick();
-      this.destroyChart('pain-time');
-      this.destroyChart('triggers');
-      this.destroyChart('trends');
-
-      if (tab === 'calendar')   this.drawCalendar();
-      if (tab === 'triggers')   this.drawTriggers();
-      if (tab === 'treatments') this.computeTreatments();
-      if (tab === 'trends')     this.drawTrends();
-    },
-
-    // ── Pain over time ──────────────────────────────────────────────────
-
-    async drawPainOverTime() {
-      await this.$nextTick();
-      this.destroyChart('pain-time');
-      if (!this.selectedIncidentId) return;
-
-      let incident = this.allIncidents?.find(i => i.id === this.selectedIncidentId);
-      if (!incident) {
-        try { incident = await Drive.loadIncident(this.selectedIncidentId); } catch { return; }
-      }
-
-      const checkIns = (incident.checkIns ?? []).filter(c => c.painLevel);
-      this.noCheckIns = !checkIns.length;
-      if (this.noCheckIns) return;
-
-      const canvas = document.getElementById('chart-pain-time');
-      if (canvas) {
-        this._charts['pain-time'] = Charts.painOverTime(canvas, incident);
-      }
-    },
-
-    // ── Calendar heatmap ────────────────────────────────────────────────
-    // NOTE: Active implementation is in js/view-components.js.
-    // This script block is inert (x-html does not execute scripts).
-    drawCalendar() {},
-
-    // ── Triggers ────────────────────────────────────────────────────────
-
-    drawTriggers() {
-      const hasTriggers = this.allIncidents?.some(i => i.triggers?.length);
-      this.triggerDataAvailable = hasTriggers;
-      if (!hasTriggers) return;
-
-      const canvas = document.getElementById('chart-triggers');
-      if (canvas && this.allIncidents) {
-        this._charts['triggers'] = Charts.triggers(canvas, this.allIncidents);
-      }
-    },
-
-    // ── Treatment effectiveness ─────────────────────────────────────────
-
-    computeTreatments() {
-      const tally = {}; // id → { name, helpful, total }
-
-      for (const inc of (this.allIncidents ?? [])) {
-        for (const ci of (inc.checkIns ?? [])) {
-          for (const t of (ci.treatments ?? [])) {
-            if (!t.effectiveness) continue;
-            if (!tally[t.id]) tally[t.id] = { name: t.name, helpful: 0, total: 0 };
-            tally[t.id].total++;
-            if (t.effectiveness === 'helpful' || t.effectiveness === 'somewhat_helpful') {
-              tally[t.id].helpful++;
-            }
-          }
-        }
-      }
-
-      this.treatmentStats = Object.values(tally)
-        .filter(t => t.total >= 1)
-        .map(t => ({ ...t, helpfulPct: Math.round((t.helpful / t.total) * 100) }))
-        .sort((a, b) => b.helpfulPct - a.helpfulPct);
-    },
-
-    // ── Trends ──────────────────────────────────────────────────────────
-
-    drawTrends() {
-      if (!this.allIncidents || this.allIncidents.length < 2) return;
-      const canvas = document.getElementById('chart-trends');
-      if (canvas) {
-        this._charts['trends'] = Charts.trends(canvas, this.allIncidents);
-      }
-    },
-
-    // ── Helpers ─────────────────────────────────────────────────────────
-
-    destroyChart(key) {
-      if (this._charts[key]) {
-        this._charts[key].destroy();
-        delete this._charts[key];
-      }
-    },
-  };
-}
-</script>

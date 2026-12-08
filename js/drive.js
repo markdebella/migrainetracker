@@ -16,6 +16,8 @@ const Drive = (() => {
   const MIME_FOLDER = 'application/vnd.google-apps.folder';
 
   let folderId = localStorage.getItem('mt_folder_id') || null;
+  const fileIds = new Map();   // file name → Drive file id (avoids a lookup per save)
+  let indexed = false;
 
   // ── Internal helpers ────────────────────────────────────────────────────────
 
@@ -69,6 +71,55 @@ const Drive = (() => {
     return JSON.parse(response.body);
   }
 
+  /** List every file in the folder once and cache name → id. */
+  async function indexFolder() {
+    if (indexed || !folderId) return;
+    let pageToken;
+    do {
+      const result = await request('GET', 'https://www.googleapis.com/drive/v3/files', {
+        q: `'${folderId}' in parents and trashed=false`,
+        fields: 'nextPageToken, files(id,name)',
+        pageSize: 1000,
+        pageToken,
+      });
+      for (const f of result.files ?? []) if (!fileIds.has(f.name)) fileIds.set(f.name, f.id);
+      pageToken = result.nextPageToken;
+    } while (pageToken);
+    indexed = true;
+  }
+
+  /** Resolve a file id inside our folder, using the cache when possible. */
+  async function idFor(name) {
+    if (fileIds.has(name)) return fileIds.get(name);
+    await indexFolder();
+    if (fileIds.has(name)) return fileIds.get(name);
+    const f = await findFile(name, folderId);   // fallback for files created elsewhere since indexing
+    if (f) fileIds.set(name, f.id);
+    return f?.id ?? null;
+  }
+
+  /** Create or update a JSON file in the folder. */
+  async function writeJSON(name, content) {
+    const id = await idFor(name);
+    if (id) {
+      try {
+        await multipartUpload({ name }, content, id);
+        return;
+      } catch (e) {
+        if (e?.status !== 404) throw e;
+        fileIds.delete(name);    // stale id (file deleted in Drive) — recreate below
+      }
+    }
+    const created = await multipartUpload({ name, parents: [folderId] }, content);
+    if (created?.id) fileIds.set(name, created.id);
+  }
+
+  async function readJSON(name) {
+    const id = await idFor(name);
+    if (!id) return null;
+    return await downloadFile(id);
+  }
+
   async function findFile(name, parentId = null) {
     const q = parentId
       ? `name='${name}' and '${parentId}' in parents and trashed=false`
@@ -91,7 +142,11 @@ const Drive = (() => {
     async bootstrapFolder() {
       if (folderId) return folderId;
 
-      const existing = await findFile(FOLDER_NAME);
+      const found = await request('GET', 'https://www.googleapis.com/drive/v3/files', {
+        q: `name='${FOLDER_NAME}' and mimeType='${MIME_FOLDER}' and trashed=false`,
+        spaces: 'drive', fields: 'files(id,name)', pageSize: 1,
+      });
+      const existing = found.files?.[0] ?? null;
       if (existing) {
         folderId = existing.id;
       } else {
@@ -107,92 +162,76 @@ const Drive = (() => {
 
     getFolderId() { return folderId; },
 
-    /** Return true if the MigraineTracker folder is empty (no files at all). */
-    async folderIsEmpty() {
-      const result = await request('GET', 'https://www.googleapis.com/drive/v3/files', {
-        q: `'${folderId}' in parents and trashed=false`,
-        fields: 'files(id)',
-        pageSize: 1,
-      });
-      return (result.files?.length ?? 0) === 0;
+    /** Id of any file in our folder by exact name (e.g. the Claude inbox sheet). */
+    async fileIdByName(name) { return await idFor(name); },
+
+    rememberFile(name, id) { fileIds.set(name, id); },
+
+    /** Move a file this app created (e.g. a new Google Sheet) into our folder. */
+    async moveIntoFolder(id) {
+      const f = await request('GET', `https://www.googleapis.com/drive/v3/files/${id}`, { fields: 'parents' });
+      await request('PATCH', `https://www.googleapis.com/drive/v3/files/${id}`, {
+        addParents: folderId, removeParents: (f.parents ?? []).join(','), fields: 'id',
+      }, {});
     },
+
+    /** Forget cached ids (e.g. on sign-out). */
+    reset() { folderId = null; fileIds.clear(); indexed = false; },
 
     // ── Manifest ──────────────────────────────────────────────────────────────
 
-    async loadManifest() {
-      const file = await findFile('manifest.json', folderId);
-      if (!file) return null;
-      return await downloadFile(file.id);
-    },
+    async loadManifest() { return await readJSON('manifest.json'); },
 
     async saveManifest(manifest) {
       manifest.updatedAt = Utils.nowISO();
-      const file = await findFile('manifest.json', folderId);
-      if (file) {
-        await multipartUpload({ name: 'manifest.json' }, manifest, file.id);
-      } else {
-        await multipartUpload({ name: 'manifest.json', parents: [folderId] }, manifest);
-      }
+      await writeJSON('manifest.json', manifest);
     },
 
     // ── Settings ──────────────────────────────────────────────────────────────
 
-    async loadSettings() {
-      const file = await findFile('settings.json', folderId);
-      if (!file) return null;
-      return await downloadFile(file.id);
-    },
+    async loadSettings() { return await readJSON('settings.json'); },
 
-    async saveSettings(settings) {
-      const file = await findFile('settings.json', folderId);
-      if (file) {
-        await multipartUpload({ name: 'settings.json' }, settings, file.id);
-      } else {
-        await multipartUpload({ name: 'settings.json', parents: [folderId] }, settings);
-      }
-    },
+    async saveSettings(settings) { await writeJSON('settings.json', settings); },
 
     // ── Incidents ─────────────────────────────────────────────────────────────
 
+    /** Load one incident, upgraded to the current pain-zone schema. */
     async loadIncident(id) {
-      const name = `incident-${id}.json`;
-      const file = await findFile(name, folderId);
-      if (!file) throw new Error(`Incident ${id} not found`);
-      return await downloadFile(file.id);
+      const inc = await readJSON(`incident-${id}.json`);
+      if (!inc) throw new Error(`Incident ${id} not found`);
+      return Zones.migrateIncident(inc);
     },
 
     async saveIncident(incident) {
       incident.updatedAt = Utils.nowISO();
-      const name = `incident-${incident.id}.json`;
-      const file = await findFile(name, folderId);
-      if (file) {
-        await multipartUpload({ name }, incident, file.id);
-      } else {
-        await multipartUpload({ name, parents: [folderId] }, incident);
-      }
+      await writeJSON(`incident-${incident.id}.json`, incident);
     },
 
     async deleteIncident(id) {
       const name = `incident-${id}.json`;
-      const file = await findFile(name, folderId);
-      if (file) {
-        await request('DELETE', `https://www.googleapis.com/drive/v3/files/${file.id}`);
+      const fid = await idFor(name);
+      if (fid) {
+        await request('DELETE', `https://www.googleapis.com/drive/v3/files/${fid}`);
+        fileIds.delete(name);
       }
     },
 
-    /** Load all full incident objects (used by analytics). Throttled to avoid rate limits. */
-    async loadAllIncidents(manifest) {
-      const results = [];
-      for (const entry of manifest.incidents) {
-        try {
-          const incident = await this.loadIncident(entry.id);
-          results.push(incident);
-        } catch (e) {
-          console.warn(`Could not load incident ${entry.id}:`, e);
+    /** Load all full incidents (analytics). Runs a few downloads in parallel. */
+    async loadAllIncidents(manifest, onProgress) {
+      await indexFolder();
+      const entries = manifest.incidents;
+      const results = new Array(entries.length);
+      let next = 0, done = 0;
+      const worker = async () => {
+        while (next < entries.length) {
+          const i = next++;
+          try { results[i] = await this.loadIncident(entries[i].id); }
+          catch (e) { console.warn(`Could not load incident ${entries[i].id}:`, e); }
+          onProgress?.(++done, entries.length);
         }
-        await new Promise(r => setTimeout(r, 150)); // gentle throttle
-      }
-      return results;
+      };
+      await Promise.all(Array.from({ length: 4 }, worker));
+      return results.filter(Boolean);
     },
 
     // ── Batch write (seeder) ──────────────────────────────────────────────────
@@ -202,7 +241,7 @@ const Drive = (() => {
       for (let i = 0; i < incidents.length; i++) {
         await this.saveIncident(incidents[i]);
         if (onProgress) onProgress(i + 1, incidents.length);
-        await new Promise(r => setTimeout(r, 200));
+        await new Promise(r => setTimeout(r, 100));
       }
     },
   };

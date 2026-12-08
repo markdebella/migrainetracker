@@ -12,8 +12,11 @@ const Manifest = {
       endTime: incident.endTime,
       isActive: incident.isActive,
       type: incident.type,
+      customTypeName: incident.customTypeName ?? null,
       peakPainLevel: incident.peakPainLevel,
       durationMinutes: incident.durationMinutes,
+      zones: Zones.selected(incident.painLocations),
+      checkInCount: incident.checkIns?.length ?? 0,
     };
   },
 
@@ -28,6 +31,7 @@ const Manifest = {
     } else {
       manifest.incidents.unshift(entry); // newest first
     }
+    Manifest.sortNewest(manifest);
     store.manifest = { ...manifest }; // trigger Alpine reactivity
     await Drive.saveManifest(manifest);
   },

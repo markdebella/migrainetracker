@@ -10,9 +10,9 @@ const Charts = (() => {
 
   // ── Shared defaults ────────────────────────────────────────────────────────
 
-  Chart.defaults.color           = '#9090b0';
-  Chart.defaults.borderColor     = '#2a2a42';
-  Chart.defaults.font.family     = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  Chart.defaults.color           = '#a3a3bd';
+  Chart.defaults.borderColor     = 'rgba(255,255,255,0.06)';
+  Chart.defaults.font.family     = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
   Chart.defaults.font.size       = 12;
 
   // Register crosshair plugin globally so it works on all charts
@@ -33,8 +33,9 @@ const Charts = (() => {
     },
   });
 
-  const gridColor   = 'rgba(42,42,66,0.8)';
-  const accentColor = '#7c6aff';
+  const gridColor   = 'rgba(255,255,255,0.05)';
+  const accentColor = '#8b7bff';
+  const tickColor   = '#6b6b86';
 
   function painColor(level) {
     const map = {
@@ -46,26 +47,27 @@ const Charts = (() => {
 
   const baseOptions = {
     responsive: true,
-    maintainAspectRatio: true,
+    maintainAspectRatio: false,
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: '#1a1a2e',
-        borderColor: '#2a2a42',
+        backgroundColor: '#1b1b28',
+        borderColor: 'rgba(255,255,255,0.1)',
         borderWidth: 1,
-        titleColor: '#e8e8f0',
-        bodyColor: '#9090b0',
+        titleColor: '#ececf3',
+        bodyColor: '#a3a3bd',
+        cornerRadius: 10,
         padding: 10,
       },
     },
     scales: {
       x: {
         grid: { color: gridColor },
-        ticks: { color: '#5a5a78' },
+        ticks: { color: tickColor },
       },
       y: {
         grid: { color: gridColor },
-        ticks: { color: '#5a5a78' },
+        ticks: { color: tickColor },
       },
     },
   };
@@ -100,7 +102,7 @@ const Charts = (() => {
             label: 'Pain Level',
             data,
             borderColor: accentColor,
-            backgroundColor: 'rgba(124,106,255,0.08)',
+            backgroundColor: 'rgba(139,123,255,0.08)',
             tension: 0.3,
             fill: true,
             pointBackgroundColor: colors,
@@ -116,7 +118,7 @@ const Charts = (() => {
             y: {
               ...baseOptions.scales.y,
               min: 0, max: 10,
-              ticks: { color: '#5a5a78', stepSize: 1 },
+              ticks: { color: tickColor, stepSize: 1 },
             },
           },
           plugins: {
@@ -182,7 +184,7 @@ const Charts = (() => {
               label: 'Duration (h)',
               data: durData,
               borderColor: accentColor,
-              backgroundColor: 'rgba(124,106,255,0.08)',
+              backgroundColor: 'rgba(139,123,255,0.08)',
               pointBackgroundColor: accentColor,
               tension: 0.3,
               fill: true,
@@ -216,7 +218,7 @@ const Charts = (() => {
           },
           plugins: {
             ...baseOptions.plugins,
-            legend: { display: true, labels: { color: '#9090b0', usePointStyle: true, pointStyle: 'circle', boxWidth: 8 } },
+            legend: { display: true, labels: { color: '#a3a3bd', usePointStyle: true, pointStyle: 'circle', boxWidth: 8 } },
             tooltip: {
               ...baseOptions.plugins.tooltip,
               mode: 'index',
@@ -238,8 +240,10 @@ const Charts = (() => {
                   const idx = ctx[0]?.dataIndex;
                   if (idx == null) return '';
                   const inc = sorted[idx];
-                  const type = CONFIG.attackTypes.find(t => t.id === inc.type)?.label ?? inc.type ?? '';
-                  return type ? `Type: ${type}` : '';
+                  const lines = [`Type: ${Lists.typeLabel(inc)}`];
+                  const where = Zones.summary(Zones.selected(inc.painLocations), 4);
+                  if (where) lines.push(`Where: ${where}`);
+                  return lines;
                 },
                 footer: () => 'Click to view incident',
               },
@@ -247,8 +251,8 @@ const Charts = (() => {
           },
           scales: {
             x:  { ...baseOptions.scales.x },
-            y:  { ...baseOptions.scales.y, min: 0, max: 10, position: 'left',  title: { display: true, text: 'Pain', color: '#9090b0' } },
-            y2: { ...baseOptions.scales.y, min: 0, position: 'right', title: { display: true, text: 'Hours', color: '#9090b0' }, grid: { drawOnChartArea: false } },
+            y:  { ...baseOptions.scales.y, min: 0, max: 10, position: 'left',  title: { display: true, text: 'Pain', color: '#a3a3bd' } },
+            y2: { ...baseOptions.scales.y, min: 0, position: 'right', title: { display: true, text: 'Hours', color: '#a3a3bd' }, grid: { drawOnChartArea: false } },
           },
         },
       });
@@ -283,8 +287,7 @@ const Charts = (() => {
         .sort((a, b) => b[1] - a[1])
         .slice(0, 12);
 
-      const allTriggers = CONFIG.triggers ?? [];
-      const labels = sorted.map(([id]) => allTriggers.find(t=>t.id===id)?.label ?? id);
+      const labels = sorted.map(([id]) => Lists.label('triggers', id));
       const counts = sorted.map(([,c]) => c);
 
       return new Chart(canvas, {
@@ -294,7 +297,7 @@ const Charts = (() => {
           datasets: [{
             label: 'Occurrences',
             data: counts,
-            backgroundColor: 'rgba(124,106,255,0.6)',
+            backgroundColor: 'rgba(139,123,255,0.55)',
             borderColor: accentColor,
             borderWidth: 1,
             borderRadius: 4,
@@ -311,6 +314,5 @@ const Charts = (() => {
       });
     },
 
-    // Calendar heatmap is rendered as SVG (see analytics.html — no Chart.js needed)
-  };
+    };
 })();

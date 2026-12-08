@@ -17,7 +17,11 @@
   <p>Migraine Tracker collects information you enter about your headaches: dates, duration, pain levels, symptoms, treatments, and notes. It also optionally collects your device's GPS coordinates if you choose to record your location for an incident.</p>
 
   <h2 style="font-size:1.1rem;font-weight:600;margin:1.5rem 0 0.75rem">Where your data is stored</h2>
-  <p><strong>All of your data is stored exclusively in your own Google Drive</strong>, in a folder named <code>MigraineTracker/</code>. No data is ever transmitted to, processed by, or stored on any third-party server. The app runs entirely in your browser.</p>
+  <p><strong>All of your data is stored exclusively in your own Google Drive</strong>, in a folder named <code>MigraineTracker/</code>. The app runs entirely in your browser and has no server of its own. The only exceptions are the two optional features described below, which you control.</p>
+  <h2 style="font-size:1.1rem;font-weight:600;margin:1.5rem 0 0.75rem">Optional: voice input</h2>
+  <p>If you tap the microphone to speak a log entry, the app uses your browser's built-in speech recognition. Depending on your browser, your audio may be processed by the browser vendor (for example Google in Chrome, or Apple in Safari) to produce the text. Typing instead of speaking avoids this.</p>
+  <h2 style="font-size:1.1rem;font-weight:600;margin:1.5rem 0 0.75rem">Optional: logging by messaging Claude</h2>
+  <p>The app creates a Google Sheet named <strong>Migraine Tracker Inbox</strong> in your <code>MigraineTracker/</code> folder. If you choose to message Claude about an attack and have connected Google Drive and Google Sheets in your Claude account, Claude adds a row to that sheet, and this app imports it the next time it is open. What you tell Claude is handled by Anthropic under your own Claude account and its terms; this app itself never sends anything to Anthropic. The app also writes reference lists (pain zones, symptoms, triggers, treatments, and your custom items) into the sheet so Claude knows the valid values. Quick-log messages typed or spoken inside the app are interpreted on your device.</p>
 
   <h2 style="font-size:1.1rem;font-weight:600;margin:1.5rem 0 0.75rem">Google account access</h2>
   <p>This app requests the <code>drive.file</code> permission scope from Google. This allows the app to read and write only the files that it creates itself — it cannot access any other files in your Google Drive.</p>
@@ -30,12 +34,12 @@
   <p>You can delete all your data at any time by deleting the <code>MigraineTracker/</code> folder from your Google Drive. The app provides a direct link to Google Drive in the Settings screen.</p>
 
   <h2 style="font-size:1.1rem;font-weight:600;margin:1.5rem 0 0.75rem">Cookies and tracking</h2>
-  <p>This app does not use cookies, analytics, or any tracking technology. The only browser storage used is <code>localStorage</code> to cache your Google Drive folder ID so the app loads faster — no personal health data is stored locally.</p>
+  <p>This app does not use cookies, analytics, or any tracking technology. Browser <code>localStorage</code> is used only to cache your Google Drive folder ID so the app loads faster. No personal health data is stored locally.</p>
 
   <h2 style="font-size:1.1rem;font-weight:600;margin:1.5rem 0 0.75rem">Changes to this policy</h2>
   <p>If this policy changes, the update will appear here. Because this is a personal-use app, changes are unlikely.</p>
 
-  <p style="color:var(--text-muted);font-size:0.78rem;margin-top:3rem">Last updated: April 2026</p>
+  <p style="color:var(--text-muted);font-size:0.78rem;margin-top:3rem">Last updated: December 2026</p>
 </div>
 </body>
 </html>

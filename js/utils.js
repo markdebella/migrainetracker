@@ -79,21 +79,38 @@ const Utils = {
     return JSON.parse(JSON.stringify(obj));
   },
 
-  /** Look up a label from a CONFIG list by id */
-  labelFor(list, id) {
-    const item = list.find(x => x.id === id);
-    return item ? item.label : id;
+  /** "Today 3:15 PM", "Yesterday 9:02 AM", or "Mar 4 3:15 PM" */
+  formatWhen(iso) {
+    if (!iso) return '';
+    const d = new Date(iso), now = new Date();
+    const day = Utils.dayKey(d), today = Utils.dayKey(now);
+    const y = new Date(now); y.setDate(y.getDate() - 1);
+    const t = Utils.formatTime(iso);
+    if (day === today) return `Today ${t}`;
+    if (day === Utils.dayKey(y)) return `Yesterday ${t}`;
+    const opts = { month: 'short', day: 'numeric' };
+    if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+    return `${d.toLocaleDateString('en-US', opts)} ${t}`;
   },
 
-  /** Convert a list of ids to display labels joined by separator */
-  labelsFor(list, ids, sep = ', ') {
-    if (!ids || !ids.length) return '';
-    return ids.map(id => Utils.labelFor(list, id)).join(sep);
+  /** Local calendar day key, YYYY-MM-DD */
+  dayKey(d) {
+    d = new Date(d);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   },
 
-  /** Encode a geohash-like string from lat/lon (simple base32) — only for display */
-  geohashApprox(lat, lon) {
-    // Very rough approximation — not a real geohash library
-    return `${lat.toFixed(3)},${lon.toFixed(3)}`;
+  /** ISO string with the local UTC offset, e.g. 2026-12-08T14:05:00-08:00 */
+  localISO(d = new Date()) {
+    const pad = n => String(Math.floor(Math.abs(n))).padStart(2, '0');
+    const off = -d.getTimezoneOffset();
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+      + `${off >= 0 ? '+' : '-'}${pad(off / 60)}:${pad(off % 60)}`;
+  },
+
+  painLabel(n) { return CONFIG.painLabels[n] ?? ''; },
+
+  /** Escape text for safe insertion into HTML strings */
+  esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   },
 };

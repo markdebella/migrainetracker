@@ -133,7 +133,12 @@ const Auth = (() => {
       Alpine.store('auth').status    = 'signed_out';
       Alpine.store('auth').user      = null;
       Alpine.store('data').manifest  = null;
+      Alpine.store('data').settings  = null;
+      Alpine.store('data').allIncidents = null;
       Alpine.store('data').activeIncident = null;
+      Drive.reset();
+      Inbox.reset();
+      Notifications.stop();
       localStorage.removeItem('mt_folder_id');
       localStorage.removeItem('mt_signed_in');
     },

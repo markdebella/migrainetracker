@@ -8,12 +8,8 @@
 
 const ExportCSV = {
 
-  /** Convert a list of IDs to human labels using CONFIG */
-  _labels(configKey, ids) {
-    if (!ids?.length) return '';
-    const list = CONFIG[configKey] ?? [];
-    return ids.map(id => list.find(x => x.id === id)?.label ?? id).join(' | ');
-  },
+  /** Convert a list of IDs to human labels (built-in and custom items) */
+  _labels(kind, ids) { return Lists.labels(kind, ids, ' | '); },
 
   /** Summarize treatments for the CSV */
   _treatmentSummary(checkIns) {
@@ -48,8 +44,10 @@ const ExportCSV = {
   /** Escape a value for CSV */
   _cell(value) {
     if (value == null) return '';
-    const s = String(value);
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+    let s = String(value);
+    // Neutralise spreadsheet formula injection from free-text fields
+    if (/^[=+\-@\t]/.test(s) && isNaN(+s)) s = "'" + s;
+    if (/[",\r\n]/.test(s)) {
       return '"' + s.replace(/"/g, '""') + '"';
     }
     return s;
@@ -73,6 +71,7 @@ const ExportCSV = {
       'Type',
       'Peak Pain (1–10)',
       'Pain Locations',
+      'Pain Location Over Time',
       'Warning Signs (Before Attack)',
       'Symptoms',
       'Triggers',
@@ -88,21 +87,16 @@ const ExportCSV = {
     const sorted = [...incidents].sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
 
     for (const inc of sorted) {
-      // Pain location: combine all views into a flat list of region labels
-      const allRegions = [];
-      for (const view of ['front','back','left','right']) {
-        const regions = inc.painLocations?.[view]?.regions ?? [];
-        const labels = regions.map(r => {
-          const nice = r.replace(/^(front|back|left|right)_/, '').replace(/_/g, ' ');
-          return nice.charAt(0).toUpperCase() + nice.slice(1) + ` (${view})`;
-        });
-        allRegions.push(...labels);
-      }
-      const pinCount = ['front','back','left','right'].reduce((n, v) =>
-        n + (inc.painLocations?.[v]?.pins?.length ?? 0), 0);
-      if (pinCount > 0) allRegions.push(`${pinCount} precise pin${pinCount!==1?'s':''}`);
-
-      const type = CONFIG.attackTypes.find(t => t.id === inc.type)?.label ?? inc.type ?? '';
+      // Pain location: readable zone names (patient's left/right)
+      const allRegions = Zones.selected(inc.painLocations).map(Zones.label);
+      const pinCount = Zones.VIEWS.reduce((n, v) => n + (inc.painLocations?.[v]?.pins?.length ?? 0), 0);
+      if (pinCount > 0) allRegions.push(`${pinCount} precise pin${pinCount !== 1 ? 's' : ''}`);
+      // How the location changed across check-ins
+      const movement = (inc.checkIns ?? [])
+        .filter(ci => Zones.selected(ci.painLocations).length)
+        .map(ci => `${Utils.formatTime(ci.timestamp)}: ${Zones.summary(Zones.selected(ci.painLocations), 99)}`)
+        .join(' → ');
+      const type = Lists.typeLabel(inc);
 
       rows.push(ExportCSV._row([
         inc.startTime ? new Date(inc.startTime).toLocaleDateString('en-US') : '',
@@ -112,6 +106,7 @@ const ExportCSV = {
         type,
         inc.peakPainLevel ?? '',
         allRegions.join(' | '),
+        movement,
         ExportCSV._labels('premonitorySymptoms', inc.premonitorySymptoms),
         ExportCSV._labels('symptoms',            inc.symptoms),
         ExportCSV._labels('triggers',            inc.triggers),
@@ -124,7 +119,7 @@ const ExportCSV = {
     }
 
     const csv  = rows.join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href     = url;

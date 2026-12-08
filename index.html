@@ -3,228 +3,283 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#0d0d14">
-  <meta name="description" content="Track and analyze your migraine headaches.">
+  <meta name="theme-color" content="#0c0c14">
+  <meta name="description" content="Track and understand your migraines. Your data stays in your Google Drive.">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>Migraine Tracker</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
-  <!-- Stylesheets (versioned to bust browser cache) -->
-  <link rel="stylesheet" href="css/main.css?v=17.07">
-  <link rel="stylesheet" href="css/components.css?v=17.07">
-  <link rel="stylesheet" href="css/charts.css?v=17.07">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 
-  <!-- Alpine.js — loaded before body so stores are ready -->
-  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <!-- Stylesheet (versioned to bust browser cache) -->
+  <link rel="stylesheet" href="css/main.css?v=2026.12.08.2">
 
+  <!-- Alpine.js -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
   <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <!-- Google Identity Services + GAPI -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://apis.google.com/js/api.js" async defer></script>
 
-  <!-- App scripts (order matters, versioned to bust browser cache) -->
-  <script src="config.js?v=17.07"></script>
-  <script src="js/utils.js?v=17.07"></script>
-  <script src="js/auth.js?v=17.07"></script>
-  <script src="js/drive.js?v=17.07"></script>
-  <script src="js/manifest.js?v=17.07"></script>
-  <script src="js/seed.js?v=17.07"></script>
-  <script src="js/notifications.js?v=17.07"></script>
-  <script src="js/charts.js?v=17.07"></script>
-  <script src="js/export-csv.js?v=17.07"></script>
-  <script src="js/view-components.js?v=17.07"></script>
-  <script src="js/app.js?v=17.07"></script>
+  <!-- App scripts (order matters) -->
+  <script src="config.js?v=2026.12.08.2"></script>
+  <script src="js/utils.js?v=2026.12.08.2"></script>
+  <script src="js/zones.js?v=2026.12.08.2"></script>
+  <script src="js/auth.js?v=2026.12.08.2"></script>
+  <script src="js/drive.js?v=2026.12.08.2"></script>
+  <script src="js/manifest.js?v=2026.12.08.2"></script>
+  <script src="js/seed.js?v=2026.12.08.2"></script>
+  <script src="js/notifications.js?v=2026.12.08.2"></script>
+  <script src="js/charts.js?v=2026.12.08.2"></script>
+  <script src="js/export-csv.js?v=2026.12.08.2"></script>
+  <script src="js/app.js?v=2026.12.08.2"></script>
+  <script src="js/quicklog.js?v=2026.12.08.2"></script>
+  <script src="js/inbox.js?v=2026.12.08.2"></script>
+  <script src="js/view-components.js?v=2026.12.08.2"></script>
 </head>
-<body x-data="{}" x-cloak>
+<body x-data x-cloak>
 
-  <!-- ── Sign-in screen (shown when not signed in) ───────────────────────── -->
-  <div x-show="$store.auth.status !== 'signed_in' && !$store.data.loading"
-       class="signin-screen">
-
-    <!-- Logo -->
-    <div class="signin-screen__logo">
-      <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true" style="display:inline-block;vertical-align:middle;margin-right:8px">
-        <circle cx="20" cy="20" r="18" stroke="#7c6aff" stroke-width="2" fill="none"/>
-        <circle cx="20" cy="20" r="6" fill="#7c6aff" opacity=".35"/>
-        <circle cx="20" cy="20" r="2.5" fill="#7c6aff"/>
-        <path d="M20 6v4M20 30v4M6 20h4M30 20h4" stroke="#7c6aff" stroke-width="2" stroke-linecap="round" opacity=".5"/>
-      </svg>
-      Migraine Tracker
+  <!-- ── Sign-in ─────────────────────────────────────────────────────────── -->
+  <div x-show="$store.auth.status !== 'signed_in' && !$store.data.loading" class="signin">
+    <div class="signin__card">
+      <img src="favicon.svg" alt="" width="56" height="56" class="signin__logo">
+      <h1 class="signin__title">Migraine Tracker</h1>
+      <p class="signin__tagline">Log attacks by voice or tap, see where they hurt and what helps — with your data kept in your own Google Drive.</p>
+      <button class="btn btn-primary btn-lg btn-block" :disabled="!$store.auth.gapiReady" @click="Auth.signIn()">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#fff"/>
+          <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#fff" opacity=".85"/>
+          <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#fff" opacity=".7"/>
+          <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#fff" opacity=".9"/>
+        </svg>
+        <span x-text="$store.auth.gapiReady ? 'Sign in with Google' : 'Loading…'"></span>
+      </button>
+      <p class="signin__privacy">Nothing is stored on any server we run. <a href="privacy.html" target="_blank">Privacy policy</a></p>
+      <p class="signin__version" x-text="'v' + CONFIG.appVersion"></p>
     </div>
-
-    <p class="signin-screen__tagline">
-      Log, track, and understand your headaches — your data, your drive.
-    </p>
-
-    <button
-      class="btn btn-primary btn-lg"
-      :disabled="!$store.auth.gapiReady"
-      @click="Auth.signIn()">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-        <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-        <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
-        <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-      </svg>
-      Sign in with Google
-    </button>
-
-    <p class="signin-screen__privacy">
-      Your headache data is stored exclusively in your own Google Drive.
-      Nothing is sent to any server.<br>
-      <a href="privacy.html" target="_blank">Privacy policy</a>
-    </p>
-
-    <p class="signin-screen__version" x-text="'v' + CONFIG.appVersion"></p>
   </div>
 
-  <!-- ── Loading overlay ──────────────────────────────────────────────────── -->
-  <div x-show="$store.data.loading" class="loading-overlay" x-cloak>
+  <!-- ── Loading ─────────────────────────────────────────────────────────── -->
+  <div x-show="$store.data.loading" class="loading-overlay">
     <div class="spinner"></div>
     <p x-text="$store.data.loadingMessage || 'Loading…'"></p>
   </div>
 
-  <!-- ── Main app shell (shown when signed in) ────────────────────────────── -->
-  <div x-show="$store.auth.status === 'signed_in' && !$store.data.loading"
-       class="app-shell" x-cloak>
+  <!-- ── App shell ───────────────────────────────────────────────────────── -->
+  <div x-show="$store.auth.status === 'signed_in' && !$store.data.loading" class="app-shell">
 
-    <!-- Top bar -->
-    <header class="top-bar" role="banner">
-      <div class="top-bar__logo" aria-label="Migraine Tracker">
-        <svg width="24" height="24" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-          <circle cx="20" cy="20" r="18" stroke="#7c6aff" stroke-width="2" fill="none"/>
-          <circle cx="20" cy="20" r="6" fill="#7c6aff" opacity=".35"/>
-          <circle cx="20" cy="20" r="2.5" fill="#7c6aff"/>
-          <path d="M20 6v4M20 30v4M6 20h4M30 20h4" stroke="#7c6aff" stroke-width="2" stroke-linecap="round" opacity=".5"/>
-        </svg>
-        Migraine Tracker
-      </div>
-
-      <!-- Desktop nav -->
-      <nav class="top-bar__desktop-nav" role="navigation" aria-label="Main">
-        <button :class="{active: $store.ui.activeView==='dashboard'}"  @click="Router.go('dashboard')">Dashboard</button>
-        <button :class="{active: $store.ui.activeView==='analytics'}"  @click="Router.go('analytics')">Analytics</button>
-        <button :class="{active: $store.ui.activeView==='settings'}"   @click="Router.go('settings')">Settings</button>
+    <header class="top-bar">
+      <button class="top-bar__logo" @click="Router.go('dashboard')" aria-label="Home">
+        <img src="favicon.svg" alt="" width="26" height="26">
+        <span>Migraine Tracker</span>
+      </button>
+      <nav class="top-bar__nav" aria-label="Main">
+        <button :class="{active: $store.ui.activeView==='dashboard'}" @click="Router.go('dashboard')">Home</button>
+        <button :class="{active: $store.ui.activeView==='analytics'}" @click="Router.go('analytics')">Insights</button>
+        <button :class="{active: $store.ui.activeView==='settings'}"  @click="Router.go('settings')">Settings</button>
       </nav>
-
-      <div class="top-bar__spacer"></div>
-
-      <!-- New headache button (desktop) -->
-      <button class="btn btn-primary btn-sm hide-mobile"
-              @click="Router.go('log', {id:'new'})">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
-        Log Headache
+      <button class="btn btn-primary btn-sm top-bar__cta" @click="$store.ui.quickLogOpen = true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg>
+        Quick log
       </button>
     </header>
 
-    <!-- Toast notifications -->
     <div class="toast-container" role="status" aria-live="polite">
-      <div x-show="$store.ui.toast"
-           x-transition:enter="fade-enter-active"
-           x-transition:enter-start="fade-enter-from"
-           x-transition:leave="fade-leave-active"
-           x-transition:leave-end="fade-leave-to"
-           :class="'toast ' + ($store.ui.toast?.type ?? 'info')"
-           x-text="$store.ui.toast?.message">
-      </div>
+      <div x-show="$store.ui.toast" x-transition.opacity.duration.200ms
+           :class="'toast toast--' + ($store.ui.toast?.type ?? 'info')" x-text="$store.ui.toast?.message"></div>
     </div>
 
-    <!-- Main content: view router -->
-    <main class="main-content" id="main-content" role="main">
-      <div id="view-container"
-           x-data="ViewLoader"
-           x-init="init()"
-           @hashchange.window="navigate()">
+    <main class="main-content" id="main-content">
+      <div id="view-container" x-data="ViewLoader" x-init="init()" @hashchange.window="navigate()">
         <div x-html="currentView"></div>
       </div>
-      <p class="app-version-stamp" x-text="'v' + CONFIG.appVersion"></p>
     </main>
 
-    <!-- Bottom navigation (mobile) -->
-    <nav class="bottom-nav" role="navigation" aria-label="Main">
-      <button class="bottom-nav__item"
-              :class="{active: $store.ui.activeView==='dashboard'}"
-              @click="Router.go('dashboard')"
-              aria-label="Dashboard">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
-          <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
-        </svg>
+    <!-- Floating speak/type button (mobile) -->
+    <button class="fab" @click="$store.ui.quickLogMic = true; $store.ui.quickLogOpen = true"
+            x-show="!$store.ui.quickLogOpen && $store.ui.activeView !== 'dashboard'" aria-label="Quick log by voice or text">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg>
+    </button>
+
+    <nav class="bottom-nav" aria-label="Main">
+      <button class="bottom-nav__item" :class="{active: $store.ui.activeView==='dashboard'}" @click="Router.go('dashboard')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
         Home
       </button>
-      <button class="bottom-nav__item"
-              :class="{active: $store.ui.activeView==='log'}"
-              @click="Router.go('log', {id:'new'})"
-              aria-label="Log new headache">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>
-        </svg>
+      <button class="bottom-nav__item" :class="{active: $store.ui.activeView==='log' && $store.ui.routeParams?.id==='new'}" @click="Router.go('log', {id:'new'})">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
         Log
       </button>
-      <button class="bottom-nav__item"
-              :class="{active: $store.ui.activeView==='analytics'}"
-              @click="Router.go('analytics')"
-              aria-label="Analytics">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-        </svg>
-        Analytics
+      <button class="bottom-nav__item" :class="{active: $store.ui.activeView==='analytics'}" @click="Router.go('analytics')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        Insights
       </button>
-      <button class="bottom-nav__item"
-              :class="{active: $store.ui.activeView==='settings'}"
-              @click="Router.go('settings')"
-              aria-label="Settings">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="3"/>
-          <path d="M12 2v2m0 16v2M4.22 4.22l1.42 1.42m12.72 12.72 1.42 1.42M2 12h2m16 0h2M4.22 19.78l1.42-1.42m12.72-12.72 1.42-1.42"/>
-        </svg>
+      <button class="bottom-nav__item" :class="{active: $store.ui.activeView==='settings'}" @click="Router.go('settings')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         Settings
       </button>
     </nav>
+
+    <!-- ── Quick log sheet (speak or type) ─────────────────────────────── -->
+    <div x-data="QuickLogSheet()" x-init="init()">
+      <div class="sheet-backdrop" x-show="open" x-transition.opacity @click="close()"></div>
+      <div class="sheet" x-show="open" x-transition:enter="sheet-enter" x-transition:enter-start="sheet-enter-start"
+           x-transition:leave="sheet-leave" x-transition:leave-end="sheet-enter-start"
+           role="dialog" aria-modal="true" aria-label="Quick log" @keydown.escape.window="open && close()">
+        <div class="sheet__grab"></div>
+        <div class="sheet__head">
+          <div>
+            <h2 x-text="result ? 'Does this look right?' : (ctx.hasActive ? 'How is it going?' : 'What’s happening?')"></h2>
+            <p class="small muted" x-show="!result" x-text="ctx.hasActive ? 'Update your active attack, or tell me it’s over.' : 'Start an attack or log one that already happened.'"></p>
+          </div>
+          <button class="icon-btn" @click="close()" aria-label="Close">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <!-- Input -->
+        <div x-show="!result" class="sheet__body">
+          <div class="ql-input" :class="{listening}">
+            <textarea x-ref="input" x-model="text" rows="3" class="ql-input__text"
+                      :placeholder="listening ? 'Listening…' : 'e.g. ' + examples[0]"
+                      @keydown.enter.prevent="!$event.shiftKey && interpret()"></textarea>
+            <p class="ql-input__interim" x-show="interim" x-text="interim"></p>
+            <div class="ql-input__bar">
+              <span class="small muted">Understood on this device</span>
+              <div class="row">
+                <button type="button" class="mic-btn" :class="{on: listening}" @click="toggleMic()" x-show="canSpeak"
+                        :aria-label="listening ? 'Stop listening' : 'Speak'">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg>
+                </button>
+                <button type="button" class="btn btn-primary" @click="interpret()" :disabled="!text.trim() || parsing"
+                        x-text="parsing ? 'Reading…' : 'Next'"></button>
+              </div>
+            </div>
+          </div>
+          <p class="form-hint error" x-show="error" x-text="error"></p>
+          <div class="ql-examples">
+            <p class="subhead">Try saying</p>
+            <template x-for="ex in examples" :key="ex">
+              <button type="button" class="ql-example" @click="useExample(ex)" x-text="'“' + ex + '”'"></button>
+            </template>
+          </div>
+        </div>
+
+        <!-- Review -->
+        <template x-if="result">
+          <div class="sheet__body">
+            <blockquote class="ql-quote" x-text="result.note"></blockquote>
+
+            <div class="segmented segmented--intent">
+              <template x-for="i in ['start','checkin','end','past']" :key="i">
+                <button type="button" :class="{active: result.intent === i}" @click="result.intent = i" x-text="intentLabel(i)"></button>
+              </template>
+            </div>
+            <p class="warn" x-show="intentWarning()" x-text="intentWarning()"></p>
+
+            <div class="ql-grid">
+              <div>
+                <p class="subhead">Pain</p>
+                <div class="pain-scale pain-scale--compact">
+                  <template x-for="n in 10" :key="n">
+                    <button type="button" class="pain-scale__btn" :class="{selected: result.painLevel === n}" :style="`--c:var(--pain-${n})`"
+                            @click="result.painLevel = result.painLevel === n ? null : n" x-text="n"></button>
+                  </template>
+                </div>
+
+                <template x-for="[k, lbl] in timeFields" :key="k">
+                  <label class="form-group" style="margin-top:var(--space-md)">
+                    <span class="form-label" x-text="lbl"></span>
+                    <input type="datetime-local" class="form-input" :value="toInput(result[k])" @change="result[k] = fromInput($event.target.value)">
+                    <span class="form-hint" x-show="!result[k] && k !== 'endTime'">Blank = now</span>
+                  </label>
+                </template>
+
+                <template x-if="result.type && (result.intent === 'start' || result.intent === 'past')">
+                  <p class="small" style="margin-top:var(--space-sm)">Type: <strong x-text="label('attackTypes', result.type)"></strong></p>
+                </template>
+              </div>
+
+              <div>
+                <div class="row between">
+                  <p class="subhead">Where</p>
+                  <div class="segmented segmented--sm">
+                    <button type="button" :class="{active: zoneView==='front'}" @click="zoneView='front'">Front <span class="count" x-show="zoneCount('front')" x-text="zoneCount('front')"></span></button>
+                    <button type="button" :class="{active: zoneView==='back'}" @click="zoneView='back'">Back <span class="count" x-show="zoneCount('back')" x-text="zoneCount('back')"></span></button>
+                  </div>
+                </div>
+                <div class="ql-map" @click="onZoneClick($event)" x-html="zoneSvg()"></div>
+              </div>
+            </div>
+
+            <div class="ql-found" x-show="result.symptoms.length || result.triggers.length || result.premonitory.length || result.treatments.length">
+              <template x-for="t in result.treatments" :key="t.id">
+                <button type="button" class="chip chip--treat" @click="cycleEff(t)" title="Tap to change how well it worked">
+                  💊 <span x-text="t.name"></span><em x-show="t.effectiveness" x-text="' · ' + effLabel(t.effectiveness)"></em>
+                  <span class="chip__x" @click.stop="result.treatments.splice(result.treatments.indexOf(t), 1)">×</span>
+                </button>
+              </template>
+              <template x-for="[arr, kind, icon] in [[result.symptoms,'symptoms','•'],[result.triggers,'triggers','⚡'],[result.premonitory,'premonitorySymptoms','⏳']]" :key="kind">
+                <span style="display:contents">
+                  <template x-for="id in arr" :key="kind + id">
+                    <span class="chip"><span x-text="icon"></span> <span x-text="label(kind, id)"></span>
+                      <button type="button" @click="removeFrom(arr, id)" aria-label="Remove">×</button></span>
+                  </template>
+                </span>
+              </template>
+            </div>
+
+            <p class="form-hint error" x-show="error" x-text="error"></p>
+            <div class="row" style="margin-top:var(--space-lg)">
+              <button class="btn btn-primary grow" @click="confirm()" :disabled="saving || (result.intent==='past' && !result.endTime)"
+                      x-text="saving ? 'Saving…' : 'Save ' + intentLabel(result.intent).toLowerCase()"></button>
+              <button class="btn btn-secondary" @click="result = null; $nextTick(() => $refs.input?.focus())">Edit text</button>
+            </div>
+            <p class="form-hint center">You can add more detail from the attack page afterwards.</p>
+          </div>
+        </template>
+      </div>
+    </div>
   </div>
 
-  <!-- ── View loader Alpine component ─────────────────────────────────────── -->
   <script>
     document.addEventListener('alpine:init', () => {
       Alpine.data('ViewLoader', () => ({
         currentView: '',
         _cache: {},
 
-        async init() {
-          await this.navigate();
-        },
+        async init() { if (Alpine.store('auth').status === 'signed_in') await this.navigate(); },
 
         async navigate() {
+          if (Alpine.store('auth').status !== 'signed_in') return;
           const { view, id } = Router.parse();
-          Alpine.store('ui').activeView  = view;
+          const known = ['dashboard', 'log', 'check-in', 'analytics', 'settings'];
+          const v = known.includes(view) ? view : 'dashboard';
+          Alpine.store('ui').activeView  = v;
           Alpine.store('ui').routeParams = id ? { id } : {};
 
-          const key = `views/${view}.html`;
+          const key = `views/${v}.html`;
           if (!this._cache[key]) {
             try {
               const r = await fetch(key + '?v=' + CONFIG.appVersion);
-              if (r.ok) {
-                this._cache[key] = await r.text();
-              } else {
-                this._cache[key] = `<div class="empty-state"><p>View not found: ${view}</p></div>`;
-              }
+              this._cache[key] = r.ok ? await r.text() : `<div class="empty-state"><p>View not found.</p></div>`;
             } catch {
-              this._cache[key] = `<div class="empty-state"><p>Could not load view.</p></div>`;
+              this._cache[key] = `<div class="empty-state"><p>Could not load view. Check your connection.</p></div>`;
             }
           }
-          this.currentView = this._cache[key];
-
-          // Let Alpine process the new HTML, then dispatch a view-loaded event
+          document.dispatchEvent(new CustomEvent('view-loaded', { detail: { view: v, id } }));
+          // Clear first so the same view re-initialises with new params
+          this.currentView = '';
           await this.$nextTick();
-          document.dispatchEvent(new CustomEvent('view-loaded', { detail: { view, id } }));
+          this.currentView = this._cache[key];
         },
       }));
     });
   </script>
-
 </body>
 </html>

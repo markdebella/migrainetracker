@@ -1,5 +1,0 @@
-/* Chart.js canvas containers */
-.chart-canvas-container canvas {
-  max-width: 100%;
-  height: auto !important;
-}
