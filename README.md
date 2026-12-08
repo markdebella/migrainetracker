@@ -28,6 +28,7 @@ A personal migraine tracking web app hosted on GitHub Pages. All health data is 
 ### Incident logging
 - **Attack types**: Migraine, Thunderclap, Thunderclap Precursor, Tension, Cluster, Sinus, Cervicogenic, Hemiplegic, Vestibular, plus custom types
 - **Time range**: editable start/end for retroactive entry; leave end blank for an ongoing attack
+- **Pain level and treatments** on the attack itself (with effectiveness); peak pain is the highest of this and every check-in
 - **Pain map**: front and back head diagrams whose zones were re-traced from the artwork so outlines line up with the drawing
   - Front: forehead, temple, eye, cheek, jaw (each left/right), nose, mouth, neck. Back: crown, occipital (base of skull), neck (each left/right)
   - Anatomical naming: on the front view the viewer's right is the patient's **left**

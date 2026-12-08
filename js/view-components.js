@@ -172,7 +172,10 @@ function LogIncident() {
     saving: false,
     locationLoading: false,
     customInputs: { attackTypes: '', premonitorySymptoms: '', symptoms: '', triggers: '', affectedActivities: '' },
+    customTreatment: '',
     _snapshot: null,
+    medications: CONFIG.medications,
+    nonDrug: CONFIG.nonDrugMethods,
 
     sections: [
       { kind: 'symptoms',            field: 'symptoms',            title: 'Symptoms',                 placeholder: 'Add a symptom…' },
@@ -211,7 +214,8 @@ function LogIncident() {
       try {
         this.incident = await Drive.loadIncident(id);
         this.incident.painLocations = this.incident.painLocations ?? Zones.emptyLocations();
-        for (const f of ['symptoms', 'premonitorySymptoms', 'triggers', 'affectedActivities', 'checkIns']) this.incident[f] = this.incident[f] ?? [];
+        for (const f of ['symptoms', 'premonitorySymptoms', 'triggers', 'affectedActivities', 'checkIns', 'treatments']) this.incident[f] = this.incident[f] ?? [];
+        if (this.incident.painLevel === undefined) this.incident.painLevel = null;
       } catch {
         Toast.error('Could not load incident.');
         Router.go('dashboard');
@@ -223,6 +227,23 @@ function LogIncident() {
     toInput(iso) { return Utils.toInputDateTime(iso); },
     toggle(arr, id) { if (!this.isEditing) return; const i = arr.indexOf(id); i >= 0 ? arr.splice(i, 1) : arr.push(id); },
     setType(id) { if (!this.isEditing) return; this.incident.type = id; this.incident.customTypeName = null; },
+
+    // Pain level + treatments on the attack itself (check-ins add more over time)
+    setPain(n) { if (this.isEditing) this.incident.painLevel = this.incident.painLevel === n ? null : n; },
+    treatmentAdded(id) { return (this.incident?.treatments ?? []).some(t => t.id === id); },
+    toggleTreatment(id, name, type) {
+      if (!this.isEditing) return;
+      const list = this.incident.treatments;
+      const i = list.findIndex(t => t.id === id);
+      if (i >= 0) list.splice(i, 1); else list.push({ id, name, type, effectiveness: null });
+    },
+    addCustomTreatment() {
+      const name = this.customTreatment.trim();
+      if (!name) return;
+      const id = 'custom_' + Lists.slug(name);
+      if (!this.treatmentAdded(id)) this.incident.treatments.push({ id, name, type: 'custom', effectiveness: null });
+      this.customTreatment = '';
+    },
 
     async addCustom(kind, field) {
       const label = this.customInputs[kind];
@@ -474,8 +495,9 @@ function Analytics() {
       if (!this.selectedIncidentId) return;
       let incident = this.allIncidents?.find(i => i.id === this.selectedIncidentId);
       if (!incident) { try { incident = await Drive.loadIncident(this.selectedIncidentId); } catch { return; } }
-      const checkIns = (incident.checkIns ?? []).filter(c => c.painLevel);
-      this.noCheckIns = !checkIns.length;
+      const hasCheckInPain = (incident.checkIns ?? []).some(c => c.painLevel);
+      const hasIncidentPain = !!incident.painLevel;
+      this.noCheckIns = !hasCheckInPain && !hasIncidentPain;
       if (this.noCheckIns) return;
       await this.$nextTick();
       const canvas = document.getElementById('chart-pain-time');
@@ -534,8 +556,9 @@ function Analytics() {
     computeTreatments() {
       const tally = {};
       for (const inc of this.incidents) {
-        for (const ci of (inc.checkIns ?? [])) {
-          for (const t of (ci.treatments ?? [])) {
+        // Treatments recorded on the attack itself and on each check-in
+        for (const list of [inc.treatments, ...(inc.checkIns ?? []).map(ci => ci.treatments)]) {
+          for (const t of (list ?? [])) {
             if (!t.effectiveness || t.effectiveness === 'unsure') continue;
             const k = t.id ?? t.name;
             if (!tally[k]) tally[k] = { name: t.name, helpful: 0, somewhat: 0, total: 0 };

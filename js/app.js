@@ -179,6 +179,8 @@ const IncidentFactory = {
       triggers: [],
       affectedActivities: [],
       notes: '',
+      painLevel: null,       // pain when logged (check-ins track it over time)
+      treatments: [],        // treatments recorded on the attack itself
       checkIns: [],
       peakPainLevel: null,
       durationMinutes: null,
@@ -195,7 +197,9 @@ const IncidentFactory = {
   /** Recompute derived fields (peak pain, duration, zone union). */
   finalize(incident) {
     incident.checkIns = (incident.checkIns ?? []).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    // Peak = highest of the pain at the start (incident.painLevel) and every check-in
     const levels = incident.checkIns.map(c => c.painLevel).filter(Boolean);
+    if (incident.painLevel) levels.push(incident.painLevel);
     incident.peakPainLevel = levels.length ? Math.max(...levels) : (incident.peakPainLevel ?? null);
     incident.durationMinutes = (incident.startTime && incident.endTime)
       ? Utils.durationMinutes(incident.startTime, incident.endTime) : null;

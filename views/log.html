@@ -70,6 +70,32 @@
       </div>
     </section>
 
+    <!-- Pain level (on the attack itself) -->
+    <section class="card" x-show="isEditing || incident.painLevel">
+      <div class="card__header">
+        <h2 class="card__title" x-text="isNew ? 'Pain right now' : 'Pain when logged'"></h2>
+        <span class="muted small" x-show="!isEditing && incident.peakPainLevel && incident.peakPainLevel !== incident.painLevel" x-text="'Peak ' + incident.peakPainLevel"></span>
+      </div>
+      <template x-if="isEditing">
+        <div>
+          <div class="pain-scale" role="radiogroup" aria-label="Pain level">
+            <template x-for="n in 10" :key="n">
+              <button type="button" class="pain-scale__btn" role="radio"
+                      :class="{selected: incident.painLevel === n}" :style="`--c:var(--pain-${n})`"
+                      :aria-checked="incident.painLevel === n" :aria-label="`${n} – ${Utils.painLabel(n)}`"
+                      @click="setPain(n)" x-text="n"></button>
+            </template>
+          </div>
+          <p class="pain-scale__caption" :style="incident.painLevel ? `color:var(--pain-${incident.painLevel})` : ''"
+             x-text="incident.painLevel ? Utils.painLabel(incident.painLevel) : 'Tap a number'"></p>
+        </div>
+      </template>
+      <template x-if="!isEditing">
+        <p><span class="pain-dot" :style="`--c:var(--pain-${incident.painLevel})`" x-text="incident.painLevel"></span>
+           <span x-text="Utils.painLabel(incident.painLevel)"></span></p>
+      </template>
+    </section>
+
     <!-- Pain map -->
     <section class="card">
       <div class="card__header">
@@ -166,6 +192,50 @@
           </li>
         </template>
       </ol>
+    </section>
+
+    <!-- Treatments (on the attack itself) -->
+    <section class="card" x-show="isEditing || incident.treatments?.length">
+      <h2 class="card__title">Treatments</h2>
+      <div class="treatment-list" x-show="incident.treatments?.length">
+        <template x-for="(t, idx) in incident.treatments" :key="t.id + idx">
+          <div class="treatment-item">
+            <div class="treatment-item__top">
+              <span class="treatment-item__name" x-text="t.name"></span>
+              <span class="small muted" x-show="!isEditing && t.effectiveness" x-text="effectivenessLabel(t.effectiveness)"></span>
+              <button type="button" class="icon-btn" x-show="isEditing" @click="incident.treatments.splice(idx,1)" aria-label="Remove">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div class="segmented segmented--sm" x-show="isEditing">
+              <template x-for="opt in [['helpful','Helped'],['somewhat_helpful','A little'],['unhelpful','No'],['unsure','Too soon']]" :key="opt[0]">
+                <button type="button" :class="{active: t.effectiveness === opt[0], ['eff-' + opt[0]]: true}"
+                        @click="t.effectiveness = t.effectiveness === opt[0] ? null : opt[0]" x-text="opt[1]"></button>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+      <template x-if="isEditing">
+        <div>
+          <p class="subhead">Medication</p>
+          <div class="pill-group">
+            <template x-for="m in medications" :key="m.id">
+              <button type="button" class="pill" :class="{selected: treatmentAdded(m.id)}" @click="toggleTreatment(m.id, m.label, 'medication')" x-text="m.label"></button>
+            </template>
+          </div>
+          <p class="subhead">Other relief</p>
+          <div class="pill-group">
+            <template x-for="m in nonDrug" :key="m.id">
+              <button type="button" class="pill" :class="{selected: treatmentAdded(m.id)}" @click="toggleTreatment(m.id, m.label, 'non_drug')" x-text="m.label"></button>
+            </template>
+          </div>
+          <form class="add-inline" @submit.prevent="addCustomTreatment()">
+            <input type="text" class="form-input" x-model="customTreatment" placeholder="Something else…" maxlength="80">
+            <button class="btn btn-secondary btn-sm" :disabled="!customTreatment.trim()">Add</button>
+          </form>
+        </div>
+      </template>
     </section>
 
     <!-- Symptoms / warning signs / triggers / activities -->
